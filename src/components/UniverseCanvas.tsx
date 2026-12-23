@@ -14,6 +14,27 @@ import {
   screenToWorld,
 } from '../engine/universeLayout';
 import type { GalaxyMasterySummary } from '../engine/mastery';
+import {
+  DEFAULT_APPEARANCE,
+  deriveThemePalette,
+  resolveEffectiveBackgroundUrl,
+  type AppearanceSettings,
+} from '../engine/appearance';
+import {
+  drawNodeSkinBody,
+  drawNodeSkinOverlay,
+  drawScoreText,
+  getScoreFontOption,
+  resolveNodeSkinId,
+} from '../engine/nodeSkins';
+import {
+  computeHiddenDirectChildCounts,
+  getActiveZoomLayer,
+  getNodeZoomVisibility,
+  MAX_UNIVERSE_ZOOM,
+  MIN_UNIVERSE_ZOOM,
+  type NodeZoomVisibility,
+} from '../engine/semanticZoom';
 
 export interface UniverseCanvasProps {
   galaxies: Galaxy[];
@@ -26,6 +47,7 @@ export interface UniverseCanvasProps {
   statusFilter: MasteryStatus | 'all';
   connectMode: boolean;
   connectSourceId: string | null;
+  appearance?: AppearanceSettings;
   targetCamera: { camera: CameraState; seq: number } | null;
   onSelectNode: (nodeId: string | null) => void;
   onMoveNode: (nodeId: string, x: number, y: number) => void;
@@ -65,7 +87,7 @@ function generateStars(count: number): BgStar[] {
   return stars;
 }
 
-const STATIC_STARS = generateStars(240);
+const STATIC_STARS = generateStars(400);
 
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '');
@@ -74,20 +96,6 @@ function hexToRgba(hex: string, alpha: number): string {
   const g = (num >> 8) & 255;
   const b = num & 255;
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-function drawStarIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, outerR: number) {
-  const innerR = outerR * 0.42;
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const angle = (i * Math.PI) / 4 - Math.PI / 2;
-    const x = cx + Math.cos(angle) * r;
-    const y = cy + Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
 }
 
 export function UniverseCanvas(props: UniverseCanvasProps) {
@@ -139,9 +147,62 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
   // Requisitar redraw sem rodar em loop ocioso pesado
   const needsDrawRef = useRef(true);
+  const bgImageRef = useRef<HTMLImageElement | null>(null);
+  const bgImageLoadedUrlRef = useRef<string | null>(null);
   const requestDrawRef = useRef<() => void>(() => {
     needsDrawRef.current = true;
   });
+
+  const effectiveBgUrl = resolveEffectiveBackgroundUrl(props.appearance ?? DEFAULT_APPEARANCE);
+
+  useEffect(() => {
+    if (!effectiveBgUrl) {
+      bgImageRef.current = null;
+      bgImageLoadedUrlRef.current = null;
+      requestDrawRef.current();
+      return;
+    }
+    if (bgImageLoadedUrlRef.current === effectiveBgUrl && bgImageRef.current) {
+      requestDrawRef.current();
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      bgImageRef.current = img;
+      bgImageLoadedUrlRef.current = effectiveBgUrl;
+      requestDrawRef.current();
+    };
+    img.onerror = () => {
+      if (cancelled) return;
+      bgImageRef.current = null;
+      bgImageLoadedUrlRef.current = null;
+      requestDrawRef.current();
+    };
+    img.src = effectiveBgUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveBgUrl]);
+
+  const activeScoreFontId = props.appearance?.scoreFont ?? DEFAULT_APPEARANCE.scoreFont;
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document)) return;
+    const fontOpt = getScoreFontOption(activeScoreFontId);
+    let cancelled = false;
+    void document.fonts
+      .load(`${fontOpt.weight} 16px "${fontOpt.canvasFamily}"`)
+      .then(() => {
+        if (!cancelled) requestDrawRef.current();
+      })
+      .catch(() => {
+        // Fallback silencioso quando offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeScoreFontId]);
 
   useEffect(() => {
     if (props.targetCamera && props.targetCamera.seq !== lastSeqRef.current) {
@@ -164,6 +225,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     props.statusFilter,
     props.connectMode,
     props.connectSourceId,
+    props.appearance,
   ]);
 
   useEffect(() => {
@@ -220,12 +282,14 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           cam.y = target.y;
           cam.zoom = target.zoom;
           targetCameraRef.current = null;
+          lastReportedZoom = cam.zoom;
+          dataRef.current.onZoomReadout?.(cam.zoom);
           dataRef.current.onCameraChange?.({ ...cam });
         }
         needsDrawRef.current = true;
       }
 
-      if (Math.abs(cameraRef.current.zoom - lastReportedZoom) > 0.01 && time - zoomReportTimer > 120) {
+      if (Math.abs(cameraRef.current.zoom - lastReportedZoom) > 0.008 && time - zoomReportTimer > 90) {
         lastReportedZoom = cameraRef.current.zoom;
         zoomReportTimer = time;
         dataRef.current.onZoomReadout?.(lastReportedZoom);
@@ -247,8 +311,10 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         statusFilter,
         connectMode,
         connectSourceId,
+        appearance = DEFAULT_APPEARANCE,
       } = dataRef.current;
 
+      const palette = deriveThemePalette(appearance);
       const tempDrag = tempNodePosRef.current;
       const nodeMap = new Map<string, KnowledgeNode>();
       const effectiveNodes = nodes.map((n) => {
@@ -259,11 +325,42 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
       const hoveredId = hoveredNodeIdRef.current;
       const focusNodeId = selectedNodeId || hoveredId;
+      const semanticZoom = appearance.semanticZoom ?? true;
+
+      const alwaysVisibleIds = new Set<string>();
+      if (selectedNodeId) alwaysVisibleIds.add(selectedNodeId);
+      if (connectSourceId) alwaysVisibleIds.add(connectSourceId);
+
+      const nodeVisMap = new Map<string, NodeZoomVisibility>();
+      let visibleNodeCount = 0;
+      for (const node of effectiveNodes) {
+        const vis = getNodeZoomVisibility(
+          node.nodeType,
+          cam.zoom,
+          semanticZoom,
+          alwaysVisibleIds.has(node.id)
+        );
+        nodeVisMap.set(node.id, vis);
+        if (vis.interactive) visibleNodeCount += 1;
+      }
+
+      const hiddenChildCounts = computeHiddenDirectChildCounts(
+        effectiveNodes,
+        cam.zoom,
+        semanticZoom,
+        alwaysVisibleIds
+      );
+
+      if (containerRef.current) {
+        containerRef.current.dataset.visibleCount = String(visibleNodeCount);
+        containerRef.current.dataset.zoomLayer = semanticZoom ? getActiveZoomLayer(cam.zoom) : 'all';
+        containerRef.current.dataset.zoomPct = String(Math.round(cam.zoom * 100));
+      }
 
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // 1) Fundo espacial profundo
+      // 1) Fundo espacial profundo baseado no tema escolhido
       const bgGrad = ctx.createRadialGradient(
         width * 0.5,
         height * 0.42,
@@ -272,21 +369,67 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         height * 0.5,
         Math.max(width, height) * 0.85
       );
-      bgGrad.addColorStop(0, '#0C1220');
-      bgGrad.addColorStop(0.55, '#080B12');
-      bgGrad.addColorStop(1, '#05070B');
+      bgGrad.addColorStop(0, palette.bgCenter);
+      bgGrad.addColorStop(0.55, palette.bgMid);
+      bgGrad.addColorStop(1, palette.bgEdge);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
+      // 1b) Imagem de plano de fundo personalizada ou integrada
+      const bgImg = bgImageRef.current;
+      if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0 && appearance.bgImageOpacity > 0) {
+        ctx.save();
+        ctx.globalAlpha = appearance.bgImageOpacity;
+        if (appearance.bgImageBlur > 0 && 'filter' in ctx) {
+          ctx.filter = `blur(${appearance.bgImageBlur}px)`;
+        }
+        const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
+        const viewAspect = width / height;
+        let drawW = width;
+        let drawH = height;
+        if (appearance.bgImageFit === 'contain') {
+          if (imgAspect > viewAspect) {
+            drawW = width;
+            drawH = width / imgAspect;
+          } else {
+            drawH = height;
+            drawW = height * imgAspect;
+          }
+        } else {
+          if (imgAspect > viewAspect) {
+            drawH = height;
+            drawW = height * imgAspect;
+          } else {
+            drawW = width;
+            drawH = width / imgAspect;
+          }
+        }
+        const blurPad = appearance.bgImageBlur > 0 ? appearance.bgImageBlur * 2.5 : 0;
+        const dx = (width - drawW) / 2 - blurPad;
+        const dy = (height - drawH) / 2 - blurPad;
+        ctx.drawImage(bgImg, dx, dy, drawW + blurPad * 2, drawH + blurPad * 2);
+        if ('filter' in ctx) ctx.filter = 'none';
+        ctx.restore();
+
+        if (appearance.bgOverlayOpacity > 0) {
+          ctx.fillStyle = hexToRgba(palette.bg, appearance.bgOverlayOpacity);
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+
       // 2) Campo de estrelas com parallax sutil
-      for (const star of STATIC_STARS) {
-        const sx = (star.x - cam.x * star.layer) * (0.7 + cam.zoom * 0.3) + width / 2;
-        const sy = (star.y - cam.y * star.layer) * (0.7 + cam.zoom * 0.3) + height / 2;
-        if (sx < -4 || sx > width + 4 || sy < -4 || sy > height + 4) continue;
-        ctx.fillStyle = `rgba(218, 232, 255, ${star.alpha})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, star.r, 0, Math.PI * 2);
-        ctx.fill();
+      if (appearance.showStars) {
+        const starCount = Math.min(STATIC_STARS.length, Math.max(0, appearance.starDensity));
+        for (let i = 0; i < starCount; i++) {
+          const star = STATIC_STARS[i];
+          const sx = (star.x - cam.x * star.layer) * (0.7 + cam.zoom * 0.3) + width / 2;
+          const sy = (star.y - cam.y * star.layer) * (0.7 + cam.zoom * 0.3) + height / 2;
+          if (sx < -4 || sx > width + 4 || sy < -4 || sy > height + 4) continue;
+          ctx.fillStyle = `rgba(218, 232, 255, ${star.alpha})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, star.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // Transformação para o espaço do mundo
@@ -304,37 +447,47 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         const dimmed = focusedGalaxyId !== null && focusedGalaxyId !== galaxy.id;
         const alphaScale = dimmed ? 0.25 : 1;
 
-        const nebula = ctx.createRadialGradient(
-          region.centerX,
-          region.centerY,
-          region.radius * 0.12,
-          region.centerX,
-          region.centerY,
-          region.radius * 1.15
-        );
-        nebula.addColorStop(0, hexToRgba(galaxy.color, 0.085 * alphaScale));
-        nebula.addColorStop(0.55, hexToRgba(galaxy.color, 0.03 * alphaScale));
-        nebula.addColorStop(1, 'rgba(7, 9, 14, 0)');
-        ctx.fillStyle = nebula;
-        ctx.beginPath();
-        ctx.arc(region.centerX, region.centerY, region.radius * 1.15, 0, Math.PI * 2);
-        ctx.fill();
+        if (appearance.showNebulae) {
+          const nebula = ctx.createRadialGradient(
+            region.centerX,
+            region.centerY,
+            region.radius * 0.12,
+            region.centerX,
+            region.centerY,
+            region.radius * 1.15
+          );
+          nebula.addColorStop(0, hexToRgba(galaxy.color, 0.095 * alphaScale));
+          nebula.addColorStop(0.55, hexToRgba(galaxy.color, 0.032 * alphaScale));
+          nebula.addColorStop(1, hexToRgba(palette.bg, 0));
+          ctx.fillStyle = nebula;
+          ctx.beginPath();
+          ctx.arc(region.centerX, region.centerY, region.radius * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
-        // Anel orbital delicado da galáxia
-        ctx.strokeStyle = hexToRgba(galaxy.color, 0.14 * alphaScale);
-        ctx.lineWidth = Math.max(0.8, 1.2 / cam.zoom);
-        ctx.setLineDash([6 / cam.zoom, 10 / cam.zoom]);
-        ctx.beginPath();
-        ctx.arc(region.centerX, region.centerY, region.radius * 0.96, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        if (appearance.showOrbits) {
+          // Anel orbital delicado da galáxia
+          ctx.strokeStyle = hexToRgba(galaxy.color, 0.16 * alphaScale);
+          ctx.lineWidth = Math.max(0.8, 1.2 / cam.zoom);
+          ctx.setLineDash([6 / cam.zoom, 10 / cam.zoom]);
+          ctx.beginPath();
+          ctx.arc(region.centerX, region.centerY, region.radius * 0.96, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
 
       // 4) Linhas hierárquicas (sistema -> planeta -> lua)
+      const connMult = appearance.connectionOpacity;
       for (const node of effectiveNodes) {
         if (!node.parentId) continue;
         const parent = nodeMap.get(node.parentId);
         if (!parent) continue;
+
+        const childVis = nodeVisMap.get(node.id)?.opacity ?? 1;
+        const parentVis = nodeVisMap.get(parent.id)?.opacity ?? 1;
+        const lineVis = Math.min(childVis, parentVis);
+        if (lineVis <= 0.01) continue;
 
         const galaxy = galaxies.find((g) => g.id === node.galaxyId);
         const isHighlighted =
@@ -346,8 +499,8 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
             masteries[parent.id]?.status !== statusFilter);
 
         ctx.strokeStyle = isHighlighted
-          ? hexToRgba(galaxy?.color ?? '#38BDF8', 0.72)
-          : hexToRgba(galaxy?.color ?? '#94A3B8', dimmed ? 0.08 : 0.28);
+          ? hexToRgba(galaxy?.color ?? palette.accent, Math.min(1, 0.78 * connMult * lineVis))
+          : hexToRgba(galaxy?.color ?? '#94A3B8', (dimmed ? 0.08 : 0.3) * connMult * lineVis);
         ctx.lineWidth = isHighlighted ? Math.max(1.5, 2.2 / cam.zoom) : Math.max(0.9, 1.2 / cam.zoom);
         ctx.beginPath();
         ctx.moveTo(parent.positionX, parent.positionY);
@@ -356,7 +509,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
       }
 
       // 5) Anéis orbitais sutis em torno de sistemas solares quando aproximado
-      if (cam.zoom >= 0.45) {
+      if (appearance.showOrbits && cam.zoom >= 0.45) {
         for (const node of effectiveNodes) {
           if (node.nodeType !== 'system') continue;
           const dimmed = focusedGalaxyId !== null && node.galaxyId !== focusedGalaxyId;
@@ -373,6 +526,11 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         const src = nodeMap.get(conn.sourceNodeId);
         const tgt = nodeMap.get(conn.targetNodeId);
         if (!src || !tgt) continue;
+
+        const srcVis = nodeVisMap.get(src.id)?.opacity ?? 1;
+        const tgtVis = nodeVisMap.get(tgt.id)?.opacity ?? 1;
+        const connVis = Math.min(srcVis, tgtVis);
+        if (connVis <= 0.01) continue;
 
         const isHighlighted = focusNodeId === src.id || focusNodeId === tgt.id;
         const crossGalaxy = src.galaxyId !== tgt.galaxyId;
@@ -391,10 +549,10 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           !isHighlighted;
 
         ctx.strokeStyle = isHighlighted
-          ? 'rgba(56, 189, 248, 0.85)'
+          ? hexToRgba(palette.accent, Math.min(1, 0.9 * connMult * connVis))
           : crossGalaxy
-            ? `rgba(148, 163, 184, ${dimmed ? 0.08 : 0.28})`
-            : `rgba(148, 163, 184, ${dimmed ? 0.06 : 0.2})`;
+            ? `rgba(148, 163, 184, ${(dimmed ? 0.08 : 0.3) * connMult * connVis})`
+            : `rgba(148, 163, 184, ${(dimmed ? 0.06 : 0.22) * connMult * connVis})`;
         ctx.lineWidth = isHighlighted ? Math.max(1.5, 2.2 / cam.zoom) : Math.max(0.85, 1.1 / cam.zoom);
         ctx.setLineDash(crossGalaxy ? [5 / cam.zoom, 6 / cam.zoom] : [2 / cam.zoom, 4 / cam.zoom]);
         ctx.beginPath();
@@ -404,15 +562,15 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         ctx.setLineDash([]);
 
         // Rótulo da conexão quando em destaque
-        if (conn.label && isHighlighted && cam.zoom >= 0.48) {
+        if (conn.label && isHighlighted && connVis >= 0.4 && cam.zoom >= 0.32) {
           const lx = 0.25 * src.positionX + 0.5 * mx + 0.25 * tgt.positionX;
           const ly = 0.25 * src.positionY + 0.5 * my + 0.25 * tgt.positionY;
           const fontSize = Math.max(10, Math.min(12, 11 / cam.zoom));
           ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
           const textW = ctx.measureText(conn.label).width;
-          ctx.fillStyle = 'rgba(7, 9, 14, 0.88)';
+          ctx.fillStyle = hexToRgba(palette.bg, 0.88 * connVis);
           ctx.fillRect(lx - textW / 2 - 5, ly - fontSize * 0.75, textW + 10, fontSize * 1.4);
-          ctx.fillStyle = '#BAE6FD';
+          ctx.fillStyle = hexToRgba(palette.accentSoft, connVis);
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(conn.label, lx, ly - 0.5);
@@ -423,7 +581,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
       if (connectMode && connectSourceId && pointerWorldRef.current) {
         const src = nodeMap.get(connectSourceId);
         if (src) {
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.9);
           ctx.lineWidth = 2 / cam.zoom;
           ctx.setLineDash([6 / cam.zoom, 5 / cam.zoom]);
           ctx.beginPath();
@@ -436,11 +594,14 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
       // 7) Nós de conhecimento (círculos, arcos de domínio, alertas e rótulos)
       for (const node of effectiveNodes) {
+        const vis = nodeVisMap.get(node.id) ?? { visible: true, opacity: 1, scale: 1, interactive: true };
+        if (!vis.visible || vis.opacity <= 0.01) continue;
+
         const m = masteries[node.id];
         const color = m?.color ?? '#64748B';
         const score = m?.score ?? null;
         const status = m?.status ?? 'unstudied';
-        const baseR = getNodeRadius(node.nodeType);
+        const baseR = getNodeRadius(node.nodeType) * vis.scale;
 
         const isSelected = selectedNodeId === node.id;
         const isHovered = hoveredId === node.id;
@@ -449,7 +610,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         const inFocusGalaxy = focusedGalaxyId === null || node.galaxyId === focusedGalaxyId;
         const dimmed = (!matchesFilter || !inFocusGalaxy) && !isSelected && !isHovered && !isConnectSrc;
 
-        const alpha = dimmed ? 0.2 : 1;
+        const alpha = (dimmed ? 0.2 : 1) * vis.opacity;
 
         // Halo suave proporcional ao domínio
         const haloRadius = baseR * (isSelected || isHovered ? 2.45 : 1.9);
@@ -462,7 +623,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           haloRadius
         );
         halo.addColorStop(0, hexToRgba(color, (isSelected ? 0.34 : 0.2) * alpha));
-        halo.addColorStop(1, 'rgba(7, 9, 14, 0)');
+        halo.addColorStop(1, hexToRgba(palette.bg, 0));
         ctx.fillStyle = halo;
         ctx.beginPath();
         ctx.arc(node.positionX, node.positionY, haloRadius, 0, Math.PI * 2);
@@ -470,41 +631,36 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
         // Anel externo de seleção
         if (isSelected || isConnectSrc) {
-          ctx.strokeStyle = isConnectSrc ? '#38BDF8' : '#E6EDF7';
+          ctx.strokeStyle = isConnectSrc ? palette.accent : '#E6EDF7';
           ctx.lineWidth = Math.max(1.5, 2.2 / cam.zoom);
           ctx.beginPath();
           ctx.arc(node.positionX, node.positionY, baseR + 7, 0, Math.PI * 2);
           ctx.stroke();
         } else if (isHovered) {
-          ctx.strokeStyle = hexToRgba('#E6EDF7', 0.55);
+          ctx.strokeStyle = hexToRgba('#E6EDF7', 0.55 * vis.opacity);
           ctx.lineWidth = Math.max(1.2, 1.5 / cam.zoom);
           ctx.beginPath();
           ctx.arc(node.positionX, node.positionY, baseR + 5, 0, Math.PI * 2);
           ctx.stroke();
         }
 
-        // Disco principal do círculo
+        // Disco principal do círculo com a skin correspondente ao tipo do astro
         ctx.save();
         ctx.globalAlpha = alpha;
-        const coreGrad = ctx.createRadialGradient(
-          node.positionX - baseR * 0.28,
-          node.positionY - baseR * 0.28,
-          baseR * 0.1,
-          node.positionX,
-          node.positionY,
-          baseR
-        );
-        coreGrad.addColorStop(0, hexToRgba(color, 0.42));
-        coreGrad.addColorStop(0.65, '#111827');
-        coreGrad.addColorStop(1, '#090D16');
-
-        ctx.fillStyle = coreGrad;
-        ctx.beginPath();
-        ctx.arc(node.positionX, node.positionY, baseR, 0, Math.PI * 2);
-        ctx.fill();
+        const skinOpts = {
+          x: node.positionX,
+          y: node.positionY,
+          r: baseR,
+          nodeType: node.nodeType,
+          skinId: resolveNodeSkinId(node.nodeType, node.skinId, appearance.nodeSkins),
+          masteryColor: color,
+          panelColor: palette.panel,
+          bgColor: palette.bg,
+        };
+        drawNodeSkinBody(ctx, skinOpts);
 
         // Borda base do nó
-        ctx.strokeStyle = hexToRgba(color, 0.6);
+        ctx.strokeStyle = hexToRgba(color, 0.65);
         ctx.lineWidth = node.nodeType === 'system' ? 2.2 : 1.5;
         ctx.beginPath();
         ctx.arc(node.positionX, node.positionY, baseR, 0, Math.PI * 2);
@@ -522,27 +678,27 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           ctx.lineCap = 'butt';
         }
 
-        // Detalhe geométrico sutil interno por tipo
-        if (node.nodeType === 'star') {
-          drawStarIcon(ctx, node.positionX, node.positionY, baseR * 0.44);
-          ctx.fillStyle = hexToRgba(color, 0.72);
-          ctx.fill();
-        } else if (
+        // Camada frontal opcional da skin (ex.: anéis na frente do planeta ou raios de estrela)
+        drawNodeSkinOverlay(ctx, skinOpts);
+
+        // Porcentagem com a fonte escolhida e contorno suave para contraste sobre qualquer skin
+        if (
+          node.nodeType !== 'star' &&
           score !== null &&
           ((node.nodeType === 'system' && cam.zoom >= 0.42) ||
             (node.nodeType === 'planet' && cam.zoom >= 0.48) ||
-            (node.nodeType === 'moon' && cam.zoom >= 0.78))
+            (node.nodeType === 'moon' && cam.zoom >= 0.82))
         ) {
-          const scoreFont = Math.max(
+          const scoreFontSize = Math.max(
             10,
             node.nodeType === 'system' ? 12.5 : node.nodeType === 'planet' ? 10.5 : 10
           );
-          ctx.font = `600 ${scoreFont}px "IBM Plex Mono", monospace`;
-          ctx.fillStyle = '#E6EDF7';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(`${score}%`, node.positionX, node.positionY + 0.5);
-        } else if (node.nodeType === 'system') {
+          const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
+          drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, scoreFontSize, fontOption, baseR * 1.68);
+        } else if (node.nodeType === 'star' && score !== null && isHovered && cam.zoom >= 0.65) {
+          const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
+          drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, 9.5, fontOption, baseR * 1.68);
+        } else if (node.nodeType === 'system' && skinOpts.skinId === 'classic') {
           ctx.strokeStyle = hexToRgba(color, 0.35);
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -552,35 +708,59 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
         // Alerta de atenção sutil em nós pais quando há subtópico crítico (sem pintar o pai de vermelho!)
         if (m?.attentionAlert && status !== 'critical') {
-          const ax = node.positionX + baseR * 0.76;
-          const ay = node.positionY - baseR * 0.76;
-          ctx.fillStyle = '#07090E';
+          const badgeScale = Math.max(0.82, Math.min(1.4, 0.84 / Math.sqrt(Math.max(cam.zoom, 0.28))));
+          const ax = node.positionX + baseR * 0.8;
+          const ay = node.positionY - baseR * 0.8;
+          ctx.fillStyle = palette.bg;
           ctx.beginPath();
-          ctx.arc(ax, ay, 7.5, 0, Math.PI * 2);
+          ctx.arc(ax, ay, 6.8 * badgeScale, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#F59E0B';
-          ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+          ctx.font = `700 ${9 * badgeScale}px "Plus Jakarta Sans", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('▲', ax, ay + 0.5);
         }
 
+        // Indicador discreto "+N" quando há subastros diretos recolhidos pelo zoom
+        const hiddenCount = hiddenChildCounts[node.id] ?? 0;
+        if (hiddenCount > 0 && vis.opacity > 0.35) {
+          const badgeScale = Math.max(0.85, Math.min(1.45, 0.85 / Math.sqrt(Math.max(cam.zoom, 0.28))));
+          const bx = node.positionX + baseR * 0.82;
+          const by = node.positionY + baseR * 0.82;
+          const br = 7 * badgeScale;
+          ctx.fillStyle = palette.panel;
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
+          ctx.lineWidth = Math.max(1, 1.15 * badgeScale * 0.82);
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#E6EDF7';
+          ctx.font = `600 ${7.5 * badgeScale}px "IBM Plex Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`+${hiddenCount}`, bx, by + 0.4);
+        }
+
         // Rótulo do nó (progressive LoD)
         const showLabel =
-          cam.zoom >= 0.62 ||
-          node.nodeType === 'system' ||
-          node.nodeType === 'planet' ||
-          isSelected ||
-          isHovered;
+          vis.opacity >= 0.22 &&
+          (semanticZoom ||
+            cam.zoom >= 0.62 ||
+            node.nodeType === 'system' ||
+            node.nodeType === 'planet' ||
+            isSelected ||
+            isHovered);
 
         if (showLabel) {
-          const labelScale = Math.max(0.75, Math.min(1.25, 1 / Math.sqrt(cam.zoom)));
+          const labelScale = Math.max(0.75, Math.min(1.5, 1 / Math.sqrt(cam.zoom)));
           const fontSize = (node.nodeType === 'system' ? 13 : node.nodeType === 'planet' ? 11.5 : 10.5) * labelScale;
           ctx.font = `${node.nodeType === 'system' ? '600' : '500'} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
           const ly = node.positionY + baseR + fontSize * 0.95 + 5;
           const tw = ctx.measureText(node.name).width;
 
-          ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
+          ctx.fillStyle = hexToRgba(palette.bg, 0.82);
           ctx.fillRect(node.positionX - tw / 2 - 4, ly - fontSize * 0.62, tw + 8, fontSize * 1.24);
 
           ctx.fillStyle = isSelected || isHovered ? '#FFFFFF' : '#DDE6F3';
@@ -597,13 +777,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         const summary = galaxySummaries[galaxy.id];
         const dimmed = focusedGalaxyId !== null && focusedGalaxyId !== galaxy.id;
         const labelY = region.centerY - region.radius * 0.96 - 26 / cam.zoom;
-        const fontSize = Math.max(12.5, Math.min(20, 14.5 / cam.zoom));
+        const fontSize = Math.max(12.5, Math.min(34, 14.5 / cam.zoom));
 
         ctx.save();
         ctx.globalAlpha = dimmed ? 0.3 : 0.98;
         ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
         const nameW = ctx.measureText(galaxy.name).width;
-        ctx.fillStyle = 'rgba(7, 9, 14, 0.8)';
+        ctx.fillStyle = hexToRgba(palette.bg, 0.82);
         ctx.fillRect(
           region.centerX - nameW / 2 - 8,
           labelY - fontSize * 0.65,
@@ -616,13 +796,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         ctx.fillText(galaxy.name, region.centerX, labelY);
 
         if (summary) {
-          const metaFont = Math.max(10, Math.min(13, 10.5 / cam.zoom));
+          const metaFont = Math.max(10, Math.min(21, 10.5 / cam.zoom));
           const pct = summary.averageScore !== null ? `${summary.averageScore}%` : 'não avaliado';
           const metaText = `${summary.nodeCount} ${summary.nodeCount === 1 ? 'tópico' : 'tópicos'} · ${pct}`;
           ctx.font = `500 ${metaFont}px "IBM Plex Mono", monospace`;
           const metaW = ctx.measureText(metaText).width;
           const my = labelY + fontSize * 1.15;
-          ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
+          ctx.fillStyle = hexToRgba(palette.bg, 0.8);
           ctx.fillRect(region.centerX - metaW / 2 - 6, my - metaFont * 0.62, metaW + 12, metaFont * 1.24);
           ctx.fillStyle = '#94A3B8';
           ctx.fillText(metaText, region.centerX, my);
@@ -646,6 +826,14 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const isNodeInteractiveAtZoom = (node: KnowledgeNode) => {
+    const enabled = dataRef.current.appearance?.semanticZoom ?? true;
+    const forced =
+      dataRef.current.selectedNodeId === node.id ||
+      dataRef.current.connectSourceId === node.id;
+    return getNodeZoomVisibility(node.nodeType, cameraRef.current.zoom, enabled, forced).interactive;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const local = getPointerLocal(e);
     activePointersRef.current.set(e.pointerId, local);
@@ -662,7 +850,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
     const { width, height } = sizeRef.current;
     const world = screenToWorld(local.x, local.y, cameraRef.current, width, height);
-    const hit = hitTestNode(world.x, world.y, dataRef.current.nodes, cameraRef.current.zoom);
+    const hit = hitTestNode(
+      world.x,
+      world.y,
+      dataRef.current.nodes,
+      cameraRef.current.zoom,
+      isNodeInteractiveAtZoom
+    );
 
     targetCameraRef.current = null;
 
@@ -715,7 +909,10 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     if (activePointersRef.current.size === 2 && pinchRef.current) {
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      const nextZoom = Math.max(0.24, Math.min(2.8, pinchRef.current.zoom * (dist / Math.max(1, pinchRef.current.dist))));
+      const nextZoom = Math.max(
+        MIN_UNIVERSE_ZOOM,
+        Math.min(MAX_UNIVERSE_ZOOM, pinchRef.current.zoom * (dist / Math.max(1, pinchRef.current.dist)))
+      );
       cameraRef.current.zoom = nextZoom;
       requestDrawRef.current();
       return;
@@ -751,7 +948,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
       return;
     }
 
-    const hit = hitTestNode(world.x, world.y, dataRef.current.nodes, cameraRef.current.zoom);
+    const hit = hitTestNode(
+      world.x,
+      world.y,
+      dataRef.current.nodes,
+      cameraRef.current.zoom,
+      isNodeInteractiveAtZoom
+    );
     const nextHover = hit ? hit.id : null;
     if (nextHover !== hoveredNodeIdRef.current) {
       hoveredNodeIdRef.current = nextHover;
@@ -793,7 +996,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
       dataRef.current.onConnectNodes(dataRef.current.connectSourceId ?? drag.nodeId, drag.nodeId);
     } else if (drag.mode === 'pan') {
       if (!drag.moved) {
-        const hit = hitTestNode(world.x, world.y, dataRef.current.nodes, cameraRef.current.zoom);
+        const hit = hitTestNode(
+          world.x,
+          world.y,
+          dataRef.current.nodes,
+          cameraRef.current.zoom,
+          isNodeInteractiveAtZoom
+        );
         if (!hit && !dataRef.current.connectMode) {
           dataRef.current.onSelectNode(null);
         }
@@ -827,12 +1036,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     const before = screenToWorld(local.x, local.y, cameraRef.current, width, height);
 
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const nextZoom = Math.max(0.24, Math.min(2.8, cameraRef.current.zoom * factor));
+    const nextZoom = Math.max(MIN_UNIVERSE_ZOOM, Math.min(MAX_UNIVERSE_ZOOM, cameraRef.current.zoom * factor));
     cameraRef.current.zoom = nextZoom;
 
     const after = screenToWorld(local.x, local.y, cameraRef.current, width, height);
     cameraRef.current.x += before.x - after.x;
     cameraRef.current.y += before.y - after.y;
+    dataRef.current.onCameraChange?.({ ...cameraRef.current });
     requestDrawRef.current();
   };
 
@@ -842,7 +1052,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     const { width, height } = sizeRef.current;
     const world = screenToWorld(local.x, local.y, cameraRef.current, width, height);
 
-    const hit = hitTestNode(world.x, world.y, dataRef.current.nodes, cameraRef.current.zoom);
+    const hit = hitTestNode(
+      world.x,
+      world.y,
+      dataRef.current.nodes,
+      cameraRef.current.zoom,
+      isNodeInteractiveAtZoom
+    );
     if (hit) {
       targetCameraRef.current = {
         x: hit.positionX,
@@ -872,7 +1088,8 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
       data-testid="universe-canvas-container"
       data-node-count={props.nodes.length}
       data-selected-node={props.selectedNodeId ?? ''}
-      className="relative h-full w-full overflow-hidden bg-[#07090E] touch-none select-none"
+      data-semantic-zoom={props.appearance?.semanticZoom === false ? 'false' : 'true'}
+      className="relative h-full w-full overflow-hidden bg-[var(--nexus-bg)] touch-none select-none"
     >
       <canvas
         ref={canvasRef}

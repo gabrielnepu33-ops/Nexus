@@ -89,6 +89,38 @@ export function stripNoteAttachmentPayloads(note: NoteEntry): NoteEntry {
   };
 }
 
+export const QUESTION_OWNER_PREFIX = 'q:';
+
+export function makeQuestionAttachmentOwner(questionId: string): string {
+  return `${QUESTION_OWNER_PREFIX}${questionId}`;
+}
+
+export function isQuestionAttachmentOwner(ownerId: string): boolean {
+  return ownerId.startsWith(QUESTION_OWNER_PREFIX);
+}
+
+export function extractQuestionIdFromOwner(ownerId: string): string {
+  return isQuestionAttachmentOwner(ownerId)
+    ? ownerId.slice(QUESTION_OWNER_PREFIX.length)
+    : ownerId;
+}
+
+/**
+ * Remove o campo dataUrl das imagens de uma pergunta antes de gravar na store questions.
+ */
+export function stripQuestionImagePayloads(question: Question): Question {
+  if (!question.images || question.images.length === 0) {
+    return question;
+  }
+  return {
+    ...question,
+    images: question.images.map((img) => ({
+      ...img,
+      dataUrl: '',
+    })),
+  };
+}
+
 /**
  * Calcula estatísticas de exclusão em cascata de um nó de forma pura e testável.
  */
@@ -132,7 +164,11 @@ export function buildNodeDeletionPlan(
     .map((h) => h.id);
 
   const note = universe.notes[nodeId];
-  const removedAttachmentIds = note ? note.attachments.map((a) => a.id) : [];
+  const noteAttachmentIds = note ? note.attachments.map((a) => a.id) : [];
+  const questionImageIds = universe.questions
+    .filter((q) => q.nodeId === nodeId)
+    .flatMap((q) => (q.images ?? []).map((img) => img.id));
+  const removedAttachmentIds = [...noteAttachmentIds, ...questionImageIds];
 
   return {
     target,

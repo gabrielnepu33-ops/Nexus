@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import {
   buildNodeDeletionPlan,
   countUniverseRecords,
+  extractQuestionIdFromOwner,
   formatBytes,
+  isQuestionAttachmentOwner,
+  makeQuestionAttachmentOwner,
   stripNoteAttachmentPayloads,
+  stripQuestionImagePayloads,
 } from './dbUtils';
 import { createSeedUniverse } from '../data/seedUniverse';
 
@@ -63,4 +67,51 @@ test('countUniverseRecords contabiliza corretamente todas as tabelas do banco lo
   assert.equal(counts.nodes, 22);
   assert.equal(counts.questions, 24);
   assert.equal(counts.reviewHistory, 43);
+});
+
+test('helpers de imagem de pergunta separam donos, limpam dataUrl e entram no plano de exclusão', () => {
+  const owner = makeQuestionAttachmentOwner('q_123');
+  assert.equal(isQuestionAttachmentOwner(owner), true);
+  assert.equal(isQuestionAttachmentOwner('n_dna'), false);
+  assert.equal(extractQuestionIdFromOwner(owner), 'q_123');
+
+  const cleaned = stripQuestionImagePayloads({
+    id: 'q_123',
+    nodeId: 'n_dna',
+    questionText: 'Qual base é exibida?',
+    answerText: 'Adenina',
+    questionType: 'open',
+    difficulty: 2,
+    createdAt: '2026-06-01T00:00:00Z',
+    images: [
+      {
+        id: 'qimg_1',
+        name: 'estrutura.png',
+        mimeType: 'image/png',
+        sizeBytes: 12000,
+        dataUrl: 'data:image/png;base64,BBBB',
+        kind: 'image',
+        addedAt: '2026-06-01T00:00:00Z',
+      },
+    ],
+  });
+  assert.equal(cleaned.images?.[0].dataUrl, '');
+  assert.equal(cleaned.images?.[0].name, 'estrutura.png');
+
+  const seed = createSeedUniverse(new Date('2026-06-15T12:00:00Z'));
+  const targetQ = seed.questions.find((q) => q.nodeId === 'n_dna');
+  assert.ok(targetQ);
+  targetQ.images = [
+    {
+      id: 'qimg_del_1',
+      name: 'dna.png',
+      mimeType: 'image/png',
+      sizeBytes: 500,
+      dataUrl: 'blob:test',
+      kind: 'image',
+      addedAt: '2026-06-01T00:00:00Z',
+    },
+  ];
+  const plan = buildNodeDeletionPlan(seed, 'n_dna');
+  assert.ok(plan.removedAttachmentIds.includes('qimg_del_1'));
 });

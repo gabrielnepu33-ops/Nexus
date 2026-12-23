@@ -1,0 +1,890 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Compass,
+  Image as ImageIcon,
+  Orbit,
+  Palette,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Type,
+  Upload,
+} from 'lucide-react';
+import type { Galaxy, NodeType } from '../types/nexus';
+import {
+  ACCENT_SWATCHES,
+  BUILTIN_BACKGROUNDS,
+  deriveThemePalette,
+  normalizeHex,
+  resolveEffectiveBackgroundUrl,
+  THEME_PRESETS,
+  type AppearanceSettings,
+  type BuiltinBackgroundId,
+  type ThemePreset,
+} from '../engine/appearance';
+import {
+  NODE_SKIN_CATALOG,
+  NODE_TYPE_SKIN_LABELS,
+  SCORE_FONT_OPTIONS,
+} from '../engine/nodeSkins';
+import { SkinPreviewCanvas } from './SkinPreviewCanvas';
+
+interface SettingsScreenProps {
+  appearance: AppearanceSettings;
+  galaxies: Galaxy[];
+  onChangeAppearance: (patch: Partial<AppearanceSettings>) => void;
+  onUploadBackground: (file: File) => void;
+  onClearBackground: () => void;
+  onResetAppearance: () => void;
+  onUpdateGalaxyColor: (galaxyId: string, color: string) => void;
+  onOpenUniverse: () => void;
+}
+
+const PREVIEW_STARS = Array.from({ length: 48 }, (_, i) => {
+  const s1 = ((i * 73 + 17) % 100) / 100;
+  const s2 = ((i * 41 + 29) % 100) / 100;
+  return {
+    left: `${(s1 * 96 + 2).toFixed(1)}%`,
+    top: `${(s2 * 92 + 4).toFixed(1)}%`,
+    size: i % 5 === 0 ? 2.5 : i % 3 === 0 ? 1.8 : 1.2,
+    opacity: 0.25 + (i % 6) * 0.1,
+  };
+});
+
+const PREVIEW_NODE_META: Record<NodeType, { score: number | null; color: string; radius: number }> = {
+  system: { score: 84, color: '#22C55E', radius: 22 },
+  planet: { score: 72, color: '#38BDF8', radius: 18 },
+  moon: { score: 56, color: '#F59E0B', radius: 15 },
+  star: { score: null, color: '#A78BFA', radius: 14 },
+};
+
+export function SettingsScreen({
+  appearance,
+  galaxies,
+  onChangeAppearance,
+  onUploadBackground,
+  onClearBackground,
+  onResetAppearance,
+  onUpdateGalaxyColor,
+  onOpenUniverse,
+}: SettingsScreenProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [draggingOver, setDraggingOver] = useState(false);
+  const [fontLoadedTick, setFontLoadedTick] = useState(0);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !('fonts' in document)) return;
+    let cancelled = false;
+    void Promise.allSettled(
+      SCORE_FONT_OPTIONS.map((f) => document.fonts.load(`${f.weight} 16px "${f.canvasFamily}"`))
+    ).then(() => {
+      if (!cancelled) setFontLoadedTick((t) => t + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const palette = deriveThemePalette(appearance);
+  const effectiveBgUrl = resolveEffectiveBackgroundUrl(appearance);
+
+  const applyPreset = (preset: ThemePreset) => {
+    onChangeAppearance({
+      themePreset: preset.id,
+      bgColor: preset.bgColor,
+      panelColor: preset.panelColor,
+      accentColor: preset.accentColor,
+    });
+  };
+
+  const handleSelectBuiltinBg = (id: BuiltinBackgroundId) => {
+    if (appearance.bgImageUrl) {
+      onClearBackground();
+    }
+    onChangeAppearance({ builtinBackground: id });
+  };
+
+  const handleFileChosen = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    onUploadBackground(file);
+  };
+
+  return (
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-6xl space-y-8">
+        {/* Cabeçalho */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">
+          <div>
+            <h1 className="text-2xl font-semibold text-[#E6EDF7]">Configurações</h1>
+            <p className="mt-1 text-sm text-[#94A3B8]">
+              Personalize cores, imagem de plano de fundo e atmosfera visual do seu universo. Tudo fica salvo localmente no computador.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenUniverse}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-[var(--nexus-accent-hover)]"
+            >
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              Ver no Universo
+            </button>
+            <button
+              type="button"
+              onClick={onResetAppearance}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Restaurar padrão
+            </button>
+          </div>
+        </div>
+
+        {/* Pré-visualização ao vivo do Universo */}
+        <section
+          aria-label="Pré-visualização do tema e fundo"
+          className="relative h-48 w-full overflow-hidden rounded-2xl border border-[var(--nexus-border)] sm:h-56"
+          style={{
+            background: `radial-gradient(circle at 50% 42%, ${palette.bgCenter} 0%, ${palette.bgMid} 58%, ${palette.bgEdge} 100%)`,
+          }}
+        >
+          {effectiveBgUrl && (
+            <img
+              src={effectiveBgUrl}
+              alt=""
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              style={{
+                objectFit: appearance.bgImageFit,
+                opacity: appearance.bgImageOpacity,
+                filter: appearance.bgImageBlur > 0 ? `blur(${appearance.bgImageBlur}px)` : undefined,
+                transform: appearance.bgImageBlur > 0 ? 'scale(1.06)' : undefined,
+              }}
+            />
+          )}
+
+          {effectiveBgUrl && appearance.bgOverlayOpacity > 0 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{ backgroundColor: palette.bg, opacity: appearance.bgOverlayOpacity }}
+            />
+          )}
+
+          {/* Estrelas simuladas conforme densidade */}
+          {appearance.showStars && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+              {PREVIEW_STARS.slice(0, Math.max(8, Math.round((appearance.starDensity / 400) * PREVIEW_STARS.length))).map(
+                (star, i) => (
+                  <span
+                    key={i}
+                    className="absolute rounded-full bg-[#DCE9FF]"
+                    style={{
+                      left: star.left,
+                      top: star.top,
+                      width: star.size,
+                      height: star.size,
+                      opacity: star.opacity,
+                    }}
+                  />
+                )
+              )}
+            </div>
+          )}
+
+          {/* Nebulosa e mini-sistema demonstrativo */}
+          {appearance.showNebulae && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full"
+              style={{
+                background: `radial-gradient(circle, ${palette.accent}2B 0%, ${palette.accent}00 70%)`,
+              }}
+            />
+          )}
+
+          <div className="relative z-10 flex h-full w-full items-center justify-center">
+            <div className="relative h-[160px] w-full max-w-[620px]">
+              <svg viewBox="0 0 620 160" className="absolute inset-0 h-full w-full" aria-hidden="true">
+                {appearance.showOrbits && (
+                  <circle
+                    cx="240"
+                    cy="76"
+                    r="66"
+                    fill="none"
+                    stroke="#94A3B8"
+                    strokeOpacity="0.18"
+                    strokeDasharray="4 6"
+                  />
+                )}
+                <line
+                  x1="98"
+                  y1="82"
+                  x2="240"
+                  y2="76"
+                  stroke={palette.accent}
+                  strokeOpacity={0.75 * appearance.connectionOpacity}
+                  strokeWidth="1.8"
+                />
+                <line
+                  x1="240"
+                  y1="76"
+                  x2="386"
+                  y2="72"
+                  stroke={palette.accent}
+                  strokeOpacity={0.72 * appearance.connectionOpacity}
+                  strokeWidth="1.6"
+                />
+                <line
+                  x1="386"
+                  y1="72"
+                  x2="522"
+                  y2="66"
+                  stroke={palette.accent}
+                  strokeOpacity={0.58 * appearance.connectionOpacity}
+                  strokeWidth="1.4"
+                  strokeDasharray="4 4"
+                />
+              </svg>
+
+              {/* Lua */}
+              <div className="absolute top-[48px] left-[98px] flex -translate-x-1/2 flex-col items-center">
+                <SkinPreviewCanvas
+                  nodeType="moon"
+                  skinId={appearance.nodeSkins.moon}
+                  size={68}
+                  radius={18}
+                  score={56}
+                  scoreFontId={appearance.scoreFont}
+                  masteryColor="#F59E0B"
+                  panelColor={palette.panel}
+                  bgColor={palette.bg}
+                  fontLoadedTick={fontLoadedTick}
+                />
+                <span className="-mt-1 text-[11px] font-medium text-[#CBD5E1]">Lua</span>
+              </div>
+
+              {/* Sistema Solar */}
+              <div className="absolute top-[28px] left-[240px] flex -translate-x-1/2 flex-col items-center">
+                <SkinPreviewCanvas
+                  nodeType="system"
+                  skinId={appearance.nodeSkins.system}
+                  size={96}
+                  radius={26}
+                  score={84}
+                  scoreFontId={appearance.scoreFont}
+                  masteryColor="#22C55E"
+                  panelColor={palette.panel}
+                  bgColor={palette.bg}
+                  fontLoadedTick={fontLoadedTick}
+                />
+                <span className="-mt-1.5 text-[11px] font-semibold text-[#E6EDF7]">Sistema solar</span>
+              </div>
+
+              {/* Planeta */}
+              <div className="absolute top-[32px] left-[386px] flex -translate-x-1/2 flex-col items-center">
+                <SkinPreviewCanvas
+                  nodeType="planet"
+                  skinId={appearance.nodeSkins.planet}
+                  size={80}
+                  radius={20}
+                  score={72}
+                  scoreFontId={appearance.scoreFont}
+                  masteryColor={palette.accent}
+                  panelColor={palette.panel}
+                  bgColor={palette.bg}
+                  fontLoadedTick={fontLoadedTick}
+                />
+                <span className="-mt-1 text-[11px] font-medium text-[#CBD5E1]">Planeta</span>
+              </div>
+
+              {/* Estrela */}
+              <div className="absolute top-[36px] left-[522px] flex -translate-x-1/2 flex-col items-center">
+                <SkinPreviewCanvas
+                  nodeType="star"
+                  skinId={appearance.nodeSkins.star}
+                  size={60}
+                  radius={16}
+                  score={null}
+                  scoreFontId={appearance.scoreFont}
+                  masteryColor="#A78BFA"
+                  panelColor={palette.panel}
+                  bgColor={palette.bg}
+                  fontLoadedTick={fontLoadedTick}
+                />
+                <span className="mt-1 text-[11px] font-medium text-[#CBD5E1]">Estrela</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Skins dos astros */}
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
+          <div className="flex items-center gap-2">
+            <Orbit className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">Skins dos astros</h2>
+          </div>
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Escolha um estilo visual para cada tipo de círculo no universo. O aro de domínio continua indicando seu progresso em qualquer skin.
+          </p>
+
+          <div className="mt-5 divide-y divide-[var(--nexus-border)]">
+            {(['system', 'planet', 'moon', 'star'] as NodeType[]).map((nodeType) => {
+              const catalog = NODE_SKIN_CATALOG[nodeType];
+              const activeId = appearance.nodeSkins[nodeType];
+              const metaLabel = NODE_TYPE_SKIN_LABELS[nodeType];
+              const sample = PREVIEW_NODE_META[nodeType];
+
+              return (
+                <div key={nodeType} className="py-4 first:pt-0 last:pb-0">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#E6EDF7]">{metaLabel.title}</h3>
+                      <p className="text-[11px] text-[#94A3B8]">{metaLabel.subtitle}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                    {catalog.map((option) => {
+                      const active = activeId === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            onChangeAppearance({
+                              nodeSkins: {
+                                ...appearance.nodeSkins,
+                                [nodeType]: option.id,
+                              },
+                            })
+                          }
+                          className={`group flex flex-col items-center rounded-xl border p-3 text-center transition-colors ${
+                            active
+                              ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)] ring-1 ring-[var(--nexus-accent)]'
+                              : 'border-[var(--nexus-border)] bg-[var(--nexus-surface)] hover:border-[var(--nexus-border-strong)]'
+                          }`}
+                        >
+                          <div className="flex h-[72px] w-full items-center justify-center">
+                            <SkinPreviewCanvas
+                              nodeType={nodeType}
+                              skinId={option.id}
+                              size={72}
+                              radius={sample.radius}
+                              score={sample.score}
+                              scoreFontId={appearance.scoreFont}
+                              masteryColor={sample.color}
+                              panelColor={palette.panel}
+                              bgColor={palette.bg}
+                              fontLoadedTick={fontLoadedTick}
+                            />
+                          </div>
+                          <div className="mt-1 text-xs font-semibold text-[#E6EDF7]">{option.name}</div>
+                          <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#94A3B8]">
+                            {option.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Fonte das porcentagens */}
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
+          <div className="flex items-center gap-2">
+            <Type className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">Fonte das porcentagens</h2>
+          </div>
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Personalize a tipografia dos números exibidos dentro de cada sistema solar, planeta e lua.
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {SCORE_FONT_OPTIONS.map((font) => {
+              const active = appearance.scoreFont === font.id;
+              return (
+                <button
+                  key={font.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeAppearance({ scoreFont: font.id })}
+                  className={`flex flex-col items-center rounded-xl border px-3 py-3.5 text-center transition-colors ${
+                    active
+                      ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)] ring-1 ring-[var(--nexus-accent)]'
+                      : 'border-[var(--nexus-border)] bg-[var(--nexus-surface)] hover:border-[var(--nexus-border-strong)]'
+                  }`}
+                >
+                  <span
+                    className="text-2xl leading-none text-[#F8FAFC] tabular-nums"
+                    style={{
+                      fontFamily: font.familyCss,
+                      fontWeight: font.weight,
+                    }}
+                  >
+                    84%
+                  </span>
+                  <span className="mt-2 text-xs font-medium text-[#E6EDF7]">{font.name}</span>
+                  <span className="text-[10px] text-[#94A3B8]">{font.styleLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Paletas prontas + Cores personalizadas */}
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-7">
+            <div className="flex items-center gap-2">
+              <Palette className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[#E6EDF7]">Temas prontos</h2>
+            </div>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Escolha uma atmosfera base. Você pode ajustar qualquer cor depois.
+            </p>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {THEME_PRESETS.map((preset) => {
+                const active = appearance.themePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => applyPreset(preset)}
+                    className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                      active
+                        ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)]'
+                        : 'border-[var(--nexus-border)] bg-[var(--nexus-surface)] hover:border-[var(--nexus-border-strong)]'
+                    }`}
+                  >
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10"
+                      style={{
+                        background: `radial-gradient(circle at 30% 30%, ${preset.panelColor}, ${preset.bgColor})`,
+                      }}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-full"
+                        style={{ backgroundColor: preset.accentColor }}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-[#E6EDF7]">{preset.name}</div>
+                      <div className="truncate text-[11px] text-[#94A3B8]">{preset.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Cores personalizadas */}
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-5">
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">Cores personalizadas</h2>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Ajuste destaque, fundo e superfícies dos painéis.
+            </p>
+
+            <div className="mt-4 space-y-4">
+              {(
+                [
+                  { key: 'accentColor', label: 'Cor de destaque', value: appearance.accentColor },
+                  { key: 'bgColor', label: 'Cor do fundo', value: appearance.bgColor },
+                  { key: 'panelColor', label: 'Cor dos painéis', value: appearance.panelColor },
+                ] as const
+              ).map((field) => (
+                <div key={field.key} className="flex items-center justify-between gap-3">
+                  <label htmlFor={`color-${field.key}`} className="text-xs font-medium text-[#CBD5E1]">
+                    {field.label}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={`color-${field.key}`}
+                      type="color"
+                      value={normalizeHex(field.value, '#38BDF8')}
+                      onChange={(e) =>
+                        onChangeAppearance({
+                          themePreset: 'custom',
+                          [field.key]: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className="h-8 w-10 cursor-pointer rounded border border-[var(--nexus-border-strong)] bg-transparent p-0.5"
+                    />
+                    <span className="w-16 font-mono text-xs text-[#94A3B8] tabular-nums">
+                      {field.value.toUpperCase()}
+                    </span>
+                  </div>
+                </div>
+              ))}
+
+              <div className="border-t border-[var(--nexus-border)] pt-3">
+                <div className="mb-2 text-[11px] font-medium text-[#94A3B8]">
+                  Atalhos para cor de destaque
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {ACCENT_SWATCHES.map((swatch) => {
+                    const selected = appearance.accentColor.toUpperCase() === swatch;
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        aria-label={`Usar cor de destaque ${swatch}`}
+                        onClick={() =>
+                          onChangeAppearance({ themePreset: 'custom', accentColor: swatch })
+                        }
+                        className={`h-6 w-6 rounded-full transition-transform hover:scale-110 ${
+                          selected ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--nexus-panel)]' : ''
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Imagem de plano de fundo */}
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#E6EDF7]">Imagem de plano de fundo</h2>
+              </div>
+              <p className="mt-1 text-xs text-[#94A3B8]">
+                Envie qualquer imagem do seu computador (salva direto no banco local, sem limite de 5 MB) ou escolha um fundo espacial pronto.
+              </p>
+            </div>
+            {(appearance.bgImageUrl || appearance.builtinBackground !== 'none') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (appearance.bgImageUrl) onClearBackground();
+                  onChangeAppearance({ builtinBackground: 'none' });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Remover fundo
+              </button>
+            )}
+          </div>
+
+          {/* Dropzone de upload */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDraggingOver(true);
+            }}
+            onDragLeave={() => setDraggingOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDraggingOver(false);
+              handleFileChosen(e.dataTransfer.files?.[0]);
+            }}
+            className={`mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed p-4 transition-colors ${
+              draggingOver
+                ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)]'
+                : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)]'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-[#E6EDF7]">
+                {appearance.bgImageUrl
+                  ? `Imagem ativa: ${appearance.bgImageName ?? 'plano-de-fundo'}`
+                  : 'Usar imagem própria (PNG, JPG, WebP ou GIF)'}
+              </div>
+              <div className="mt-0.5 text-xs text-[#94A3B8]">
+                Arraste um arquivo aqui ou clique para selecionar do computador.
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)]"
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Escolher imagem
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  handleFileChosen(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Fundos espaciais prontos offline */}
+          <div className="mt-5">
+            <div className="mb-2.5 text-xs font-medium text-[#CBD5E1]">
+              Fundos prontos integrados (100% offline)
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {BUILTIN_BACKGROUNDS.map((bg) => {
+                const active = !appearance.bgImageUrl && appearance.builtinBackground === bg.id;
+                return (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectBuiltinBg(bg.id)}
+                    className={`group overflow-hidden rounded-xl border text-left transition-colors ${
+                      active
+                        ? 'border-[var(--nexus-accent)] ring-1 ring-[var(--nexus-accent)]'
+                        : 'border-[var(--nexus-border)] hover:border-[var(--nexus-border-strong)]'
+                    }`}
+                  >
+                    <div
+                      className="h-14 w-full"
+                      style={{
+                        background: bg.previewCss,
+                        backgroundSize: bg.id === 'star_grid' ? '18px 18px' : 'cover',
+                      }}
+                    />
+                    <div className="bg-[var(--nexus-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[#CBD5E1] group-hover:text-white">
+                      {bg.name}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sliders de ajuste da imagem */}
+          <div className="mt-6 grid grid-cols-1 gap-5 border-t border-[var(--nexus-border)] pt-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="bg-opacity" className="text-[#CBD5E1]">Opacidade da imagem</label>
+                <span className="font-mono text-[#94A3B8] tabular-nums">
+                  {Math.round(appearance.bgImageOpacity * 100)}%
+                </span>
+              </div>
+              <input
+                id="bg-opacity"
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(appearance.bgImageOpacity * 100)}
+                onChange={(e) => onChangeAppearance({ bgImageOpacity: Number(e.target.value) / 100 })}
+                className="w-full accent-[var(--nexus-accent)]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="bg-blur" className="text-[#CBD5E1]">Desfoque (blur)</label>
+                <span className="font-mono text-[#94A3B8] tabular-nums">
+                  {appearance.bgImageBlur}px
+                </span>
+              </div>
+              <input
+                id="bg-blur"
+                type="range"
+                min={0}
+                max={20}
+                value={appearance.bgImageBlur}
+                onChange={(e) => onChangeAppearance({ bgImageBlur: Number(e.target.value) })}
+                className="w-full accent-[var(--nexus-accent)]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="bg-overlay" className="text-[#CBD5E1]">Escurecimento</label>
+                <span className="font-mono text-[#94A3B8] tabular-nums">
+                  {Math.round(appearance.bgOverlayOpacity * 100)}%
+                </span>
+              </div>
+              <input
+                id="bg-overlay"
+                type="range"
+                min={0}
+                max={85}
+                value={Math.round(appearance.bgOverlayOpacity * 100)}
+                onChange={(e) => onChangeAppearance({ bgOverlayOpacity: Number(e.target.value) / 100 })}
+                className="w-full accent-[var(--nexus-accent)]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs text-[#CBD5E1]">Ajuste da imagem</div>
+              <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-1">
+                {(
+                  [
+                    { id: 'cover', label: 'Preencher' },
+                    { id: 'contain', label: 'Conter' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={appearance.bgImageFit === opt.id}
+                    onClick={() => onChangeAppearance({ bgImageFit: opt.id })}
+                    className={`rounded-md py-1 text-xs font-medium transition-colors ${
+                      appearance.bgImageFit === opt.id
+                        ? 'bg-[var(--nexus-accent)] text-[var(--nexus-accent-ink)]'
+                        : 'text-[#94A3B8] hover:text-[#E6EDF7]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Efeitos visuais do Universo + Cores das galáxias */}
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-7">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[#E6EDF7]">Efeitos visuais do Universo</h2>
+            </div>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Controle os elementos decorativos do mapa espacial para deixar o visual mais limpo ou mais imersivo.
+            </p>
+
+            <div className="mt-4 divide-y divide-[var(--nexus-border)]">
+              {(
+                [
+                  {
+                    key: 'showStars',
+                    title: 'Estrelas de fundo',
+                    desc: 'Exibe o campo estelar com efeito de profundidade ao mover o mapa.',
+                    value: appearance.showStars,
+                  },
+                  {
+                    key: 'showNebulae',
+                    title: 'Nebulosas das galáxias',
+                    desc: 'Mostra o brilho suave colorido ao redor de cada área.',
+                    value: appearance.showNebulae,
+                  },
+                  {
+                    key: 'showOrbits',
+                    title: 'Anéis orbitais',
+                    desc: 'Desenha órbitas sutis em volta das galáxias e sistemas.',
+                    value: appearance.showOrbits,
+                  },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-4 py-3">
+                  <div>
+                    <div className="text-sm font-medium text-[#E6EDF7]">{item.title}</div>
+                    <div className="text-xs text-[#94A3B8]">{item.desc}</div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.value}
+                    aria-label={item.title}
+                    onClick={() => onChangeAppearance({ [item.key]: !item.value })}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                      item.value ? 'bg-[var(--nexus-accent)]' : 'bg-[var(--nexus-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        item.value ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-5 border-t border-[var(--nexus-border)] pt-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="star-density" className="text-[#CBD5E1]">Densidade de estrelas</label>
+                  <span className="font-mono text-[#94A3B8] tabular-nums">
+                    {appearance.starDensity}
+                  </span>
+                </div>
+                <input
+                  id="star-density"
+                  type="range"
+                  min={40}
+                  max={400}
+                  step={20}
+                  disabled={!appearance.showStars}
+                  value={appearance.starDensity}
+                  onChange={(e) => onChangeAppearance({ starDensity: Number(e.target.value) })}
+                  className="w-full accent-[var(--nexus-accent)] disabled:opacity-40"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="conn-opacity" className="text-[#CBD5E1]">Intensidade das conexões</label>
+                  <span className="font-mono text-[#94A3B8] tabular-nums">
+                    {Math.round(appearance.connectionOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="conn-opacity"
+                  type="range"
+                  min={20}
+                  max={100}
+                  value={Math.round(appearance.connectionOpacity * 100)}
+                  onChange={(e) => onChangeAppearance({ connectionOpacity: Number(e.target.value) / 100 })}
+                  className="w-full accent-[var(--nexus-accent)]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Cores das galáxias existentes */}
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-5">
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">Cores das galáxias</h2>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Personalize a cor de identificação de cada grande área no mapa.
+            </p>
+
+            {galaxies.length === 0 ? (
+              <p className="mt-4 text-xs text-[#64748B]">Nenhuma galáxia criada ainda.</p>
+            ) : (
+              <div className="mt-4 divide-y divide-[var(--nexus-border)]">
+                {galaxies.map((galaxy) => (
+                  <div key={galaxy.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: galaxy.color }}
+                      />
+                      <span className="truncate text-sm text-[#E6EDF7]">{galaxy.name}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label={`Cor da galáxia ${galaxy.name}`}
+                        value={normalizeHex(galaxy.color, '#38BDF8')}
+                        onChange={(e) => onUpdateGalaxyColor(galaxy.id, e.target.value.toUpperCase())}
+                        className="h-7 w-9 cursor-pointer rounded border border-[var(--nexus-border-strong)] bg-transparent p-0.5"
+                      />
+                      <span className="w-16 font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                        {galaxy.color.toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

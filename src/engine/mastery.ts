@@ -3,6 +3,7 @@ import type {
   KnowledgeNode,
   LearningState,
   MasteryStatus,
+  NodeInfluenceItem,
   NodeMastery,
   Question,
   ReviewHistoryItem,
@@ -205,11 +206,18 @@ export function computeAllNodeMasteries(
   for (const node of nodes) {
     questionsByNode.set(node.id, []);
     historyByNode.set(node.id, []);
-    if (node.parentId) {
-      const siblings = childrenByParent.get(node.parentId) ?? [];
-      siblings.push(node.id);
-      childrenByParent.set(node.parentId, siblings);
-    }
+  }
+
+  // Mapa rápido de nós para garantir mesma galáxia em cada vínculo hierárquico
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    const parent = nodeById.get(node.parentId);
+    // A influência só ocorre quando pai e filho estão diretamente conectados na mesma galáxia
+    if (!parent || parent.galaxyId !== node.galaxyId) continue;
+    const siblings = childrenByParent.get(parent.id) ?? [];
+    siblings.push(node.id);
+    childrenByParent.set(parent.id, siblings);
   }
 
   for (const q of questions) {
@@ -249,6 +257,8 @@ export function computeAllNodeMasteries(
     directResults.set(node.id, {
       nodeId: node.id,
       score: direct.score,
+      directScore: direct.score,
+      childrenScore: null,
       status,
       color: getMasteryColor(direct.score, status),
       directReviewCount: nodeHistory.length,
@@ -265,72 +275,202 @@ export function computeAllNodeMasteries(
     });
   }
 
-  // 2) Propagação suave de baixo para cima (sem penalizar irmãos nem deixar a galáxia vermelha)
+  // 2) Propagação recursiva de baixo para cima (lua -> planeta -> sistema solar)
+  // Apenas filhos diretamente conectados (parentId) e na mesma galáxia influenciam o pai.
   const finalMap: Record<string, NodeMastery> = {};
-  const visiting = new Set<string>();
+  const computing = new Set<string>();
 
-  function getDescendants(nodeId: string): string[] {
-    if (visiting.has(nodeId)) return [];
-    visiting.add(nodeId);
-    const children = childrenByParent.get(nodeId) ?? [];
-    const all: string[] = [];
-    for (const childId of children) {
-      all.push(childId, ...getDescendants(childId));
+  function resolveNodeMastery(nodeId: string): NodeMastery {
+    if (finalMap[nodeId]) return finalMap[nodeId];
+    const direct = directResults.get(nodeId)!;
+    if (computing.has(nodeId)) return direct; // Proteção contra ciclos
+
+    computing.add(nodeId);
+    const directChildIds = childrenByParent.get(nodeId) ?? [];
+    const childMasteries = directChildIds.map((cid) => resolveNodeMastery(cid));
+    computing.delete(nodeId);
+
+    const evaluatedChildren = childMasteries.filter((m) => m.score !== null);
+    const criticalChildCount = childMasteries.reduce(
+      (sum, m) => sum + (m.status === 'critical' ? 1 : 0) + m.criticalChildCount,
+      0
+    );
+    const attentionAlert = criticalChildCount > 0;
+    const childrenReviews = childMasteries.reduce((sum, m) => sum + m.totalReviews, 0);
+
+    const currentNode = nodeById.get(nodeId)!;
+    const round1 = (value: number) => Math.round(value * 10) / 10;
+
+    if (evaluatedChildren.length === 0) {
+      const influences: NodeInfluenceItem[] = [];
+      if (direct.score !== null) {
+        influences.push({
+          nodeId: currentNode.id,
+          name: currentNode.name,
+          nodeType: currentNode.nodeType,
+          score: direct.score,
+          weightPct: 100,
+          contribution: round1(direct.score),
+          status: direct.status,
+          color: direct.color,
+          isSelf: true,
+          isIncluded: true,
+        });
+      }
+      for (const childM of childMasteries) {
+        const childNode = nodeById.get(childM.nodeId);
+        if (!childNode) continue;
+        influences.push({
+          nodeId: childNode.id,
+          name: childNode.name,
+          nodeType: childNode.nodeType,
+          score: null,
+          weightPct: 0,
+          contribution: 0,
+          status: childM.status,
+          color: childM.color,
+          isIncluded: false,
+        });
+      }
+      influences.sort((a, b) => {
+        if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      });
+
+      const leaf: NodeMastery = {
+        ...direct,
+        directScore: direct.score,
+        childrenScore: null,
+        influences,
+        totalReviews: direct.directReviewCount + childrenReviews,
+        attentionAlert,
+        criticalChildCount,
+      };
+      finalMap[nodeId] = leaf;
+      return leaf;
     }
-    visiting.delete(nodeId);
-    return all;
+
+    const exactChildrenAvg =
+      evaluatedChildren.reduce((sum, m) => sum + (m.score ?? 0), 0) / evaluatedChildren.length;
+    const childrenScore = Math.round(exactChildrenAvg);
+    const childrenAvgConfidence = Math.round(
+      evaluatedChildren.reduce((sum, m) => sum + m.confidence, 0) / evaluatedChildren.length
+    );
+
+    const buildInfluences = (hasDirect: boolean): NodeInfluenceItem[] => {
+      const selfWeight = hasDirect ? 0.5 : 0;
+      const childrenPoolWeight = hasDirect ? 0.5 : 1;
+      const childWeight = childrenPoolWeight / evaluatedChildren.length;
+      const items: NodeInfluenceItem[] = [];
+
+      if (hasDirect && direct.score !== null) {
+        items.push({
+          nodeId: currentNode.id,
+          name: currentNode.name,
+          nodeType: currentNode.nodeType,
+          score: direct.score,
+          weightPct: round1(selfWeight * 100),
+          contribution: round1(direct.score * selfWeight),
+          status: direct.status,
+          color: direct.color,
+          isSelf: true,
+          isIncluded: true,
+        });
+      }
+
+      for (const childM of childMasteries) {
+        const childNode = nodeById.get(childM.nodeId);
+        if (!childNode) continue;
+        if (childM.score !== null) {
+          items.push({
+            nodeId: childNode.id,
+            name: childNode.name,
+            nodeType: childNode.nodeType,
+            score: childM.score,
+            weightPct: round1(childWeight * 100),
+            contribution: round1(childM.score * childWeight),
+            status: childM.status,
+            color: childM.color,
+            isIncluded: true,
+          });
+        } else {
+          items.push({
+            nodeId: childNode.id,
+            name: childNode.name,
+            nodeType: childNode.nodeType,
+            score: null,
+            weightPct: 0,
+            contribution: 0,
+            status: childM.status,
+            color: childM.color,
+            isIncluded: false,
+          });
+        }
+      }
+
+      items.sort((a, b) => {
+        if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+        if (a.isIncluded !== b.isIncluded) return a.isIncluded ? -1 : 1;
+        if (b.contribution !== a.contribution) return b.contribution - a.contribution;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      });
+
+      return items;
+    };
+
+    if (direct.score !== null) {
+      // Nó tem revisões próprias E filhos avaliados: 50% própria nota + 50% média exata dos filhos diretos
+      const blendedScore = Math.round(direct.score * 0.5 + exactChildrenAvg * 0.5);
+      const blendedConfidence = Math.round(direct.confidence * 0.5 + childrenAvgConfidence * 0.5);
+
+      // Mantém "crítico" se a própria nota direta já for crítica; caso contrário não deixa o pai vermelho só por causa de filhos
+      let nextStatus = direct.status;
+      if (direct.status !== 'critical') {
+        if (direct.status === 'learning' && blendedScore >= 45 && blendedScore < 80) {
+          nextStatus = 'learning';
+        } else {
+          nextStatus = blendedScore >= 80 ? 'mastered' : 'unstable';
+        }
+      }
+
+      const blended: NodeMastery = {
+        ...direct,
+        score: blendedScore,
+        directScore: direct.score,
+        childrenScore,
+        influences: buildInfluences(true),
+        status: nextStatus,
+        color: getMasteryColor(blendedScore, nextStatus),
+        totalReviews: direct.directReviewCount + childrenReviews,
+        confidence: blendedConfidence,
+        attentionAlert,
+        criticalChildCount,
+      };
+      finalMap[nodeId] = blended;
+      return blended;
+    }
+
+    // Nó sem revisões próprias: assume 100% da média dos filhos diretos avaliados na mesma galáxia
+    const propagatedStatus: MasteryStatus = childrenScore >= 80 ? 'mastered' : 'unstable';
+    const propagated: NodeMastery = {
+      ...direct,
+      score: childrenScore,
+      directScore: null,
+      childrenScore,
+      influences: buildInfluences(false),
+      status: propagatedStatus,
+      color: getMasteryColor(childrenScore, propagatedStatus),
+      totalReviews: childrenReviews,
+      confidence: childrenAvgConfidence,
+      attentionAlert,
+      criticalChildCount,
+    };
+    finalMap[nodeId] = propagated;
+    return propagated;
   }
 
   for (const node of nodes) {
-    const direct = directResults.get(node.id)!;
-    const descendants = getDescendants(node.id);
-    const criticalDescendants = descendants.filter((id) => directResults.get(id)?.status === 'critical');
-    const attentionAlert = criticalDescendants.length > 0;
-
-    if (direct.directReviewCount > 0) {
-      // Nó tem suas próprias avaliações: mantém sua nota direta e sinaliza atenção se houver filho crítico
-      finalMap[node.id] = {
-        ...direct,
-        attentionAlert,
-        criticalChildCount: criticalDescendants.length,
-      };
-      continue;
-    }
-
-    // Se o nó pai não foi diretamente avaliado, mas tem descendentes avaliados, exibe média ponderada suave
-    const evaluatedDesc = descendants
-      .map((id) => directResults.get(id))
-      .filter((m): m is NodeMastery => Boolean(m && m.score !== null));
-
-    if (evaluatedDesc.length > 0) {
-      const avgScore = Math.round(
-        evaluatedDesc.reduce((sum, m) => sum + (m.score ?? 0), 0) / evaluatedDesc.length
-      );
-      const totalReviews = evaluatedDesc.reduce((sum, m) => sum + m.directReviewCount, 0);
-      const avgConfidence = Math.round(
-        evaluatedDesc.reduce((sum, m) => sum + m.confidence, 0) / evaluatedDesc.length
-      );
-      // Nunca propaga "crítico" vermelho automaticamente para o pai inteiro a partir de um único filho
-      const propagatedStatus: MasteryStatus =
-        avgScore < 45 ? 'unstable' : avgScore < 80 ? 'unstable' : 'mastered';
-
-      finalMap[node.id] = {
-        ...direct,
-        score: avgScore,
-        status: propagatedStatus,
-        color: getMasteryColor(avgScore, propagatedStatus),
-        totalReviews,
-        confidence: avgConfidence,
-        attentionAlert,
-        criticalChildCount: criticalDescendants.length,
-      };
-    } else {
-      finalMap[node.id] = {
-        ...direct,
-        attentionAlert,
-        criticalChildCount: criticalDescendants.length,
-      };
-    }
+    resolveNodeMastery(node.id);
   }
 
   return finalMap;

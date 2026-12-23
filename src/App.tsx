@@ -23,15 +23,22 @@ import {
   computeNewNodePosition,
 } from './engine/universeLayout';
 import {
+  getRecommendedFocusZoom,
+  MAX_UNIVERSE_ZOOM,
+  MIN_UNIVERSE_ZOOM,
+} from './engine/semanticZoom';
+import {
   createId,
   validateUniverseData,
 } from './engine/storage';
 import {
   bootstrapUniverseDb,
+  dbClearBackgroundImage,
   dbDeleteAttachment,
   dbDeleteConnection,
   dbDeleteNodeCascade,
   dbDeleteQuestion,
+  dbLoadAppearance,
   dbPutAttachment,
   dbPutConnection,
   dbPutGalaxy,
@@ -39,13 +46,21 @@ import {
   dbPutNoteMetadata,
   dbPutQuestion,
   dbRecordReview,
+  dbSaveAppearanceSettings,
+  dbSaveBackgroundImage,
   getStorageHealth,
   replaceUniverseInDb,
   requestPersistentLocalStorage,
   saveUniverseToComputerFile,
 } from './engine/nexusDb';
 import {
+  applyThemeCssVariables,
+  DEFAULT_APPEARANCE,
+  type AppearanceSettings,
+} from './engine/appearance';
+import {
   buildNodeDeletionPlan,
+  makeQuestionAttachmentOwner,
   stripNoteAttachmentPayloads,
   type StorageHealthInfo,
 } from './engine/dbUtils';
@@ -62,6 +77,7 @@ import { UniverseHud } from './components/UniverseHud';
 import { KnowledgePanel } from './components/KnowledgePanel';
 import { ReviewScreen } from './components/ReviewScreen';
 import { DiagnosticsScreen } from './components/DiagnosticsScreen';
+import { SettingsScreen } from './components/SettingsScreen';
 import { CreateGalaxyModal, CreateNodeModal } from './components/Modals';
 
 export default function App() {
@@ -69,6 +85,7 @@ export default function App() {
   const [dbReady, setDbReady] = useState(false);
   const [storageHealth, setStorageHealth] = useState<StorageHealthInfo | null>(null);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
+  const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
 
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('universe');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -111,9 +128,13 @@ export default function App() {
     let active = true;
     (async () => {
       try {
-        const { data, migratedFromLocalStorage } = await bootstrapUniverseDb(createSeedUniverse);
+        const [{ data, migratedFromLocalStorage }, loadedAppearance] = await Promise.all([
+          bootstrapUniverseDb(createSeedUniverse),
+          dbLoadAppearance(),
+        ]);
         if (!active) return;
         setUniverse(data);
+        setAppearance(loadedAppearance);
         const fit = computeFitCamera(
           data.nodes,
           window.innerWidth,
@@ -170,6 +191,11 @@ export default function App() {
     }, 3500);
     return () => window.clearTimeout(timer);
   }, [desktopInfo, dbReady, universe]);
+
+  // Sincroniza paleta e cores escolhidas com as variáveis CSS globais
+  useEffect(() => {
+    applyThemeCssVariables(appearance);
+  }, [appearance]);
 
   // Atualiza métricas de espaço ao abrir Diagnóstico
   useEffect(() => {
@@ -253,14 +279,15 @@ export default function App() {
       setSelectedNodeId(nodeId);
       setFocusedGalaxyId(null);
       const panelOffsetX = window.innerWidth >= 640 ? 150 : 0;
-      const nextZoom = Math.max(currentCameraRef.current.zoom, 1.05);
+      const minFocusZoom = getRecommendedFocusZoom(node.nodeType, appearance.semanticZoom);
+      const nextZoom = Math.max(currentCameraRef.current.zoom, minFocusZoom);
       animateCameraTo({
         x: node.positionX + panelOffsetX / nextZoom,
         y: node.positionY,
         zoom: nextZoom,
       });
     },
-    [universe.nodes, animateCameraTo]
+    [universe.nodes, appearance.semanticZoom, animateCameraTo]
   );
 
   const handleCreateGalaxy = (input: { name: string; description: string; color: string }) => {
@@ -554,28 +581,105 @@ export default function App() {
     void refreshStorageHealth();
   };
 
-  const handleCreateQuestion = (question: Question) => {
-    setUniverse((prev) => ({
-      ...prev,
-      questions: [...prev.questions, question],
-    }));
-    void dbPutQuestion(question);
-    notify('Pergunta adicionada ao tópico.');
+  const storeQuestionImages = async (questionId: string, files: File[]) => {
+    const addedAt = new Date().toISOString();
+    const hydrated: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      sizeBytes: number;
+      dataUrl: string;
+      kind: 'image';
+      addedAt: string;
+    }> = [];
+    for (const file of files) {
+      const imgId = createId('qimg');
+      const objectUrl = await dbPutAttachment({
+        id: imgId,
+        nodeId: makeQuestionAttachmentOwner(questionId),
+        name: file.name,
+        mimeType: file.type || 'image/png',
+        sizeBytes: file.size,
+        kind: 'image',
+        addedAt,
+        blob: file,
+      });
+      hydrated.push({
+        id: imgId,
+        name: file.name,
+        mimeType: file.type || 'image/png',
+        sizeBytes: file.size,
+        dataUrl: objectUrl,
+        kind: 'image',
+        addedAt,
+      });
+    }
+    return hydrated;
   };
 
-  const handleUpdateQuestion = (questionId: string, patch: Partial<Question>) => {
-    setUniverse((prev) => {
-      const nextQuestions = prev.questions.map((q) => {
-        if (q.id !== questionId) return q;
-        const updated = { ...q, ...patch };
-        void dbPutQuestion(updated);
-        return updated;
-      });
-      return { ...prev, questions: nextQuestions };
-    });
+  const handleCreateQuestion = async (question: Question, imageFiles: File[] = []) => {
+    try {
+      const uploadedImages = imageFiles.length > 0 ? await storeQuestionImages(question.id, imageFiles) : [];
+      const fullQuestion: Question =
+        uploadedImages.length > 0 ? { ...question, images: uploadedImages } : question;
+      setUniverse((prev) => ({
+        ...prev,
+        questions: [...prev.questions, fullQuestion],
+      }));
+      await dbPutQuestion(fullQuestion);
+      if (uploadedImages.length > 0) void refreshStorageHealth();
+      notify(
+        uploadedImages.length > 0
+          ? 'Pergunta e imagem salvas no banco local.'
+          : 'Pergunta adicionada ao tópico.'
+      );
+    } catch {
+      notify('Erro ao salvar a pergunta e suas imagens.');
+    }
+  };
+
+  const handleUpdateQuestion = async (
+    questionId: string,
+    patch: Partial<Question>,
+    newImageFiles: File[] = [],
+    removedImageIds: string[] = []
+  ) => {
+    try {
+      const uploadedImages =
+        newImageFiles.length > 0 ? await storeQuestionImages(questionId, newImageFiles) : [];
+      const currentQ = universe.questions.find((q) => q.id === questionId);
+      if (!currentQ) return;
+      const baseImages = patch.images ?? currentQ.images ?? [];
+      const removedSet = new Set(removedImageIds);
+      const mergedImages = [
+        ...baseImages.filter((img) => !removedSet.has(img.id)),
+        ...uploadedImages,
+      ];
+      const updatedQuestion: Question = {
+        ...currentQ,
+        ...patch,
+        images: mergedImages.length > 0 ? mergedImages : undefined,
+      };
+      setUniverse((prev) => ({
+        ...prev,
+        questions: prev.questions.map((q) => (q.id === questionId ? updatedQuestion : q)),
+      }));
+      await dbPutQuestion(updatedQuestion);
+      for (const remId of removedImageIds) {
+        void dbDeleteAttachment(remId);
+      }
+      if (uploadedImages.length > 0 || removedImageIds.length > 0) {
+        void refreshStorageHealth();
+      }
+      notify('Pergunta atualizada.');
+    } catch {
+      notify('Erro ao atualizar as imagens da pergunta.');
+    }
   };
 
   const handleDeleteQuestion = (questionId: string) => {
+    const targetQ = universe.questions.find((q) => q.id === questionId);
+    const removedImageIds = (targetQ?.images ?? []).map((img) => img.id);
     setUniverse((prev) => {
       const nextStates = { ...prev.learningStates };
       delete nextStates[questionId];
@@ -585,7 +689,8 @@ export default function App() {
         learningStates: nextStates,
       };
     });
-    void dbDeleteQuestion(questionId);
+    void dbDeleteQuestion(questionId, removedImageIds);
+    if (removedImageIds.length > 0) void refreshStorageHealth();
   };
 
   const handleRateQuestion = (question: Question, rating: ReviewRating, responseTimeMs: number) => {
@@ -696,6 +801,70 @@ export default function App() {
     else notify('O navegador gerencia a proteção conforme o uso do site.');
   };
 
+  const handleChangeAppearance = useCallback((patch: Partial<AppearanceSettings>) => {
+    setAppearance((prev) => {
+      const next: AppearanceSettings = { ...prev, ...patch };
+      void dbSaveAppearanceSettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleUploadBackground = useCallback(
+    async (file: File) => {
+      try {
+        const objectUrl = await dbSaveBackgroundImage(file, file.name);
+        setAppearance((prev) => {
+          const next: AppearanceSettings = {
+            ...prev,
+            bgImageUrl: objectUrl,
+            bgImageName: file.name,
+            builtinBackground: 'none',
+          };
+          void dbSaveAppearanceSettings(next);
+          return next;
+        });
+        void refreshStorageHealth();
+        notify(`Imagem "${file.name}" definida como plano de fundo.`);
+      } catch {
+        notify('Não foi possível salvar a imagem de plano de fundo.');
+      }
+    },
+    [notify, refreshStorageHealth]
+  );
+
+  const handleClearBackground = useCallback(() => {
+    void dbClearBackgroundImage().then(() => refreshStorageHealth());
+    setAppearance((prev) => {
+      const next: AppearanceSettings = {
+        ...prev,
+        bgImageUrl: null,
+        bgImageName: null,
+      };
+      void dbSaveAppearanceSettings(next);
+      return next;
+    });
+  }, [refreshStorageHealth]);
+
+  const handleResetAppearance = useCallback(() => {
+    void dbClearBackgroundImage().then(() => refreshStorageHealth());
+    const next = { ...DEFAULT_APPEARANCE };
+    setAppearance(next);
+    void dbSaveAppearanceSettings(next);
+    notify('Aparência padrão restaurada.');
+  }, [notify, refreshStorageHealth]);
+
+  const handleUpdateGalaxyColor = useCallback((galaxyId: string, color: string) => {
+    setUniverse((prev) => {
+      const nextGalaxies = prev.galaxies.map((g) => {
+        if (g.id !== galaxyId) return g;
+        const updated = { ...g, color };
+        void dbPutGalaxy(updated);
+        return updated;
+      });
+      return { ...prev, galaxies: nextGalaxies };
+    });
+  }, []);
+
   const attachmentCount = useMemo(
     () =>
       Object.values(universe.notes).reduce(
@@ -714,7 +883,8 @@ export default function App() {
       data-db-engine={storageHealth?.engine ?? 'indexeddb'}
       data-db-ready={dbReady ? 'true' : 'false'}
       data-desktop-mode={desktopInfo ? 'electron' : 'web'}
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[#07090E] text-[#E6EDF7]"
+      data-theme-preset={appearance.themePreset}
+      className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--nexus-bg)] text-[#E6EDF7]"
     >
       <TopBar
         activeScreen={activeScreen}
@@ -746,6 +916,7 @@ export default function App() {
             statusFilter={statusFilter}
             connectMode={connectMode}
             connectSourceId={connectSourceId}
+            appearance={appearance}
             targetCamera={targetCamera}
             onSelectNode={(id) => {
               setSelectedNodeId(id);
@@ -777,6 +948,7 @@ export default function App() {
             statusFilter={statusFilter}
             connectMode={connectMode}
             connectSourceId={connectSourceId}
+            semanticZoom={appearance.semanticZoom}
             zoom={zoomReadout}
             overallScore={overallScore}
             totalDueCount={totalDueCount}
@@ -788,16 +960,31 @@ export default function App() {
               setConnectMode((prev) => !prev);
               setConnectSourceId(null);
             }}
+            onToggleSemanticZoom={() => {
+              const nextEnabled = !appearance.semanticZoom;
+              handleChangeAppearance({ semanticZoom: nextEnabled });
+              notify(
+                nextEnabled
+                  ? 'Visualização por zoom ativada.'
+                  : 'Todos os astros visíveis em qualquer zoom.'
+              );
+            }}
+            onJumpToZoom={(targetZoom) => {
+              animateCameraTo({
+                ...currentCameraRef.current,
+                zoom: Math.max(MIN_UNIVERSE_ZOOM, Math.min(MAX_UNIVERSE_ZOOM, targetZoom)),
+              });
+            }}
             onZoomIn={() =>
               animateCameraTo({
                 ...currentCameraRef.current,
-                zoom: Math.min(2.8, currentCameraRef.current.zoom * 1.25),
+                zoom: Math.min(MAX_UNIVERSE_ZOOM, currentCameraRef.current.zoom * 1.25),
               })
             }
             onZoomOut={() =>
               animateCameraTo({
                 ...currentCameraRef.current,
-                zoom: Math.max(0.24, currentCameraRef.current.zoom * 0.8),
+                zoom: Math.max(MIN_UNIVERSE_ZOOM, currentCameraRef.current.zoom * 0.8),
               })
             }
             onFitAll={handleFitAll}
@@ -819,6 +1006,7 @@ export default function App() {
               reviewHistory={universe.reviewHistory.filter((h) => h.nodeId === selectedNode.id)}
               learningStates={universe.learningStates}
               activeTab={panelTab}
+              appearance={appearance}
               onTabChange={setPanelTab}
               onClose={() => setSelectedNodeId(null)}
               onFocusNode={handleLocateNode}
@@ -839,8 +1027,12 @@ export default function App() {
                 void handleAddAttachmentBlob(nid, file, kind);
               }}
               onDeleteAttachment={handleDeleteAttachment}
-              onCreateQuestion={handleCreateQuestion}
-              onUpdateQuestion={handleUpdateQuestion}
+              onCreateQuestion={(q, files) => {
+                void handleCreateQuestion(q, files);
+              }}
+              onUpdateQuestion={(id, patch, newFiles, removedIds) => {
+                void handleUpdateQuestion(id, patch, newFiles, removedIds);
+              }}
               onDeleteQuestion={handleDeleteQuestion}
               onStartReviewNode={(nodeId) => {
                 setReviewFocusNodeId(nodeId);
@@ -911,6 +1103,21 @@ export default function App() {
         />
       )}
 
+      {activeScreen === 'settings' && (
+        <SettingsScreen
+          appearance={appearance}
+          galaxies={universe.galaxies}
+          onChangeAppearance={handleChangeAppearance}
+          onUploadBackground={(file) => {
+            void handleUploadBackground(file);
+          }}
+          onClearBackground={handleClearBackground}
+          onResetAppearance={handleResetAppearance}
+          onUpdateGalaxyColor={handleUpdateGalaxyColor}
+          onOpenUniverse={() => setActiveScreen('universe')}
+        />
+      )}
+
       {showCreateGalaxy && (
         <CreateGalaxyModal
           onClose={() => setShowCreateGalaxy(false)}
@@ -934,7 +1141,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-16 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-[#253249] bg-[#141B28] px-4 py-2 text-xs font-medium text-[#E6EDF7] shadow-xl sm:bottom-5"
+          className="fixed bottom-16 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#E6EDF7] shadow-xl sm:bottom-5"
         >
           {toast}
         </div>

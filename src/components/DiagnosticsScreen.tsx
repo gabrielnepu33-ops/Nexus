@@ -104,10 +104,10 @@ export function DiagnosticsScreen({
   const barStep = plotW / Math.max(1, timeline.length);
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[#07090E] px-4 py-6 sm:px-8 sm:py-8">
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
       <div className="mx-auto max-w-6xl space-y-8">
         {/* Cabeçalho */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1F2A3D] pb-5">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">
           <div>
             <h1 className="text-2xl font-semibold text-[#E6EDF7]">Diagnóstico de domínio</h1>
             <p className="mt-1 text-sm text-[#94A3B8]">
@@ -118,7 +118,7 @@ export function DiagnosticsScreen({
             <button
               type="button"
               onClick={onStartReviewAll}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
               <Play className="h-3.5 w-3.5" />
               Revisar pendentes ({totalDueCount})
@@ -126,7 +126,7 @@ export function DiagnosticsScreen({
             <button
               type="button"
               onClick={onExportJson}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#0E131D] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[#192232]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               <Download className="h-3.5 w-3.5" />
               Salvar no computador
@@ -137,7 +137,7 @@ export function DiagnosticsScreen({
                 if (onOpenDesktopBackup) onOpenDesktopBackup();
                 else fileInputRef.current?.click();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#0E131D] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[#192232]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               <Upload className="h-3.5 w-3.5" />
               Importar
@@ -156,7 +156,7 @@ export function DiagnosticsScreen({
             <button
               type="button"
               onClick={onResetSeed}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#0E131D] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:text-[#E6EDF7]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:text-[#E6EDF7]"
               title="Restaurar universo de exemplo inicial"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -167,7 +167,7 @@ export function DiagnosticsScreen({
 
         {/* Faixa de indicadores tabulares */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-4">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
             <div className="text-xs text-[#94A3B8]">Domínio geral</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
               {overallScore}%
@@ -180,7 +180,7 @@ export function DiagnosticsScreen({
           {(['mastered', 'unstable', 'learning', 'critical'] as MasteryStatus[]).map((status) => {
             const meta = MASTERY_META[status];
             return (
-              <div key={status} className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-4">
+              <div key={status} className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
                 <div className="text-xs" style={{ color: meta.color }}>
                   {meta.glyph} {meta.label}
                 </div>
@@ -192,7 +192,7 @@ export function DiagnosticsScreen({
             );
           })}
 
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-4">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
             <div className="text-xs text-sky-300">Pendentes agora</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
               {totalDueCount}
@@ -203,14 +203,14 @@ export function DiagnosticsScreen({
 
         {/* Distribuição geral + Gráfico de evolução */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-5 lg:col-span-5">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-5">
             <h2 className="text-sm font-semibold text-[#E6EDF7]">Distribuição por galáxia</h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
               Um erro em um subtópico gera alerta, sem tornar toda a galáxia vermelha.
             </p>
 
             {/* Barra global proporcional */}
-            <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-[#07090E]">
+            <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--nexus-bg)]">
               {STATUS_ORDER.map((status) => {
                 const count = countsByStatus[status];
                 if (count === 0 || nodes.length === 0) return null;
@@ -250,7 +250,7 @@ export function DiagnosticsScreen({
                         {s.averageScore !== null ? `${s.averageScore}%` : '—'}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#07090E]">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--nexus-bg)]">
                       <div
                         className="h-full rounded-full transition-all"
                         style={{
@@ -275,7 +275,7 @@ export function DiagnosticsScreen({
           </div>
 
           {/* Gráfico SVG de revisões nos últimos 14 dias */}
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-5 lg:col-span-7">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-7">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[#E6EDF7]">Evolução nos últimos 14 dias</h2>
@@ -423,7 +423,7 @@ export function DiagnosticsScreen({
               accent: 'text-emerald-400',
             },
           ].map((col) => (
-            <div key={col.title} className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-5">
+            <div key={col.title} className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className={`text-sm font-semibold ${col.accent}`}>{col.title}</h2>
                 <span className="font-mono text-xs text-[#64748B] tabular-nums">{col.items.length}</span>
@@ -432,7 +432,7 @@ export function DiagnosticsScreen({
               {col.items.length === 0 ? (
                 <p className="text-xs text-[#64748B]">{col.empty}</p>
               ) : (
-                <ul className="divide-y divide-[#1F2A3D]">
+                <ul className="divide-y divide-[var(--nexus-border)]">
                   {col.items.map((node) => {
                     const m = masteries[node.id];
                     const g = galaxies.find((gal) => gal.id === node.galaxyId);
@@ -449,7 +449,7 @@ export function DiagnosticsScreen({
                             type="button"
                             onClick={() => onLocateNode(node.id)}
                             aria-label={`Localizar ${node.name} no universo`}
-                            className="rounded-md p-1.5 text-[#94A3B8] hover:bg-[#192232] hover:text-[#E6EDF7]"
+                            className="rounded-md p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                           >
                             <Compass className="h-3.5 w-3.5" />
                           </button>
@@ -458,7 +458,7 @@ export function DiagnosticsScreen({
                               type="button"
                               onClick={() => onStartReviewNode(node.id)}
                               aria-label={`Revisar ${node.name}`}
-                              className="rounded-md p-1.5 text-sky-300 hover:bg-[#192232]"
+                              className="rounded-md p-1.5 text-sky-300 hover:bg-[var(--nexus-elevated)]"
                             >
                               <Play className="h-3.5 w-3.5" />
                             </button>
@@ -474,7 +474,7 @@ export function DiagnosticsScreen({
         </section>
 
         {/* Armazenamento local IndexedDB */}
-        <section className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-5">
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-sky-400" aria-hidden="true" />
@@ -523,7 +523,7 @@ export function DiagnosticsScreen({
                 <button
                   type="button"
                   onClick={onRevealDataFolder}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#141B28] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[#192232]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                   Abrir pasta de dados
@@ -538,7 +538,7 @@ export function DiagnosticsScreen({
                 <button
                   type="button"
                   onClick={onRequestPersist}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#141B28] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[#192232]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                   Proteger contra limpeza

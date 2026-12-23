@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Compass, Eye, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Compass, Eye, RotateCcw, X, ZoomIn } from 'lucide-react';
 import type {
   Galaxy,
   KnowledgeNode,
@@ -73,6 +73,16 @@ export function ReviewScreen({
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
   const [selectedBool, setSelectedBool] = useState<boolean | null>(null);
   const [startedAtMs, setStartedAtMs] = useState<number>(Date.now());
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxImage]);
 
   const rebuildQueue = (galId: string, nodeId: string | null, dueOnly: boolean) => {
     const filtered = questions.filter((q) => {
@@ -145,6 +155,7 @@ export function ReviewScreen({
     setUserAnswer('');
     setSelectedChoice(null);
     setSelectedBool(null);
+    setLightboxImage(null);
     setStartedAtMs(Date.now());
   };
 
@@ -180,15 +191,15 @@ export function ReviewScreen({
   const focusNodeName = filterNodeId ? nodes.find((n) => n.id === filterNodeId)?.name : null;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[#07090E] px-4 py-6 sm:px-8 sm:py-8">
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
       <div className="mx-auto max-w-3xl">
         {/* Topo da revisão e filtros */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2A3D] pb-4">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-[var(--nexus-border)] pb-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBackToUniverse}
-              className="rounded-lg border border-[#1F2A3D] bg-[#0E131D] p-2 text-[#94A3B8] hover:text-[#E6EDF7]"
+              className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-2 text-[#94A3B8] hover:text-[#E6EDF7]"
               aria-label="Voltar ao universo"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -211,7 +222,7 @@ export function ReviewScreen({
                   setFilterNodeId(null);
                   rebuildQueue(filterGalaxyId, null, onlyDue);
                 }}
-                className="rounded-lg border border-[#253249] bg-[#0E131D] px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#192232]"
+                className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
               >
                 Limpar foco
               </button>
@@ -225,7 +236,7 @@ export function ReviewScreen({
                 setFilterNodeId(null);
                 rebuildQueue(next, null, onlyDue);
               }}
-              className="rounded-lg border border-[#253249] bg-[#0E131D] px-3 py-1.5 text-xs text-[#E6EDF7]"
+              className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#E6EDF7]"
             >
               <option value="all">Todas as galáxias</option>
               {galaxies.map((g) => (
@@ -245,7 +256,7 @@ export function ReviewScreen({
               className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                 onlyDue
                   ? 'border-sky-400/50 bg-sky-400/15 text-sky-200'
-                  : 'border-[#253249] bg-[#0E131D] text-[#94A3B8] hover:text-[#E6EDF7]'
+                  : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:text-[#E6EDF7]'
               }`}
             >
               {onlyDue ? 'Somente pendentes' : 'Todas as perguntas'}
@@ -255,7 +266,7 @@ export function ReviewScreen({
 
         {/* Barra de progresso */}
         {totalSession > 0 && (
-          <div className="mb-6 h-1.5 w-full overflow-hidden rounded-full bg-[#141B28]">
+          <div className="mb-6 h-1.5 w-full overflow-hidden rounded-full bg-[var(--nexus-surface)]">
             <div
               className="h-full rounded-full bg-sky-400 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
@@ -265,7 +276,7 @@ export function ReviewScreen({
 
         {/* Estado concluído / vazio */}
         {!currentQuestion ? (
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-10 text-center">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-10 text-center">
             <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
             <h2 className="text-lg font-semibold text-[#E6EDF7]">
               {onlyDue ? 'Nenhuma revisão pendente' : 'Nenhuma pergunta neste filtro'}
@@ -283,7 +294,7 @@ export function ReviewScreen({
                     setOnlyDue(false);
                     rebuildQueue(filterGalaxyId, filterNodeId, false);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Praticar todas as perguntas
@@ -292,14 +303,14 @@ export function ReviewScreen({
               <button
                 type="button"
                 onClick={onBackToUniverse}
-                className="rounded-lg border border-[#253249] bg-[#141B28] px-4 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[#192232]"
+                className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
               >
                 Voltar ao universo
               </button>
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-6 sm:p-8">
+          <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8">
             {/* Localização da pergunta no universo */}
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
               <div className="flex items-center gap-2">
@@ -329,6 +340,39 @@ export function ReviewScreen({
               {currentQuestion.questionText}
             </h2>
 
+            {/* Imagens vinculadas à pergunta */}
+            {(currentQuestion.images ?? []).length > 0 && (
+              <div
+                className={`mt-5 grid gap-3 ${
+                  (currentQuestion.images ?? []).length === 1
+                    ? 'grid-cols-1'
+                    : 'grid-cols-1 sm:grid-cols-2'
+                }`}
+              >
+                {(currentQuestion.images ?? []).map((img) => (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => setLightboxImage({ src: img.dataUrl, name: img.name })}
+                    aria-label={`Ampliar imagem ${img.name}`}
+                    className="group relative overflow-hidden rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] transition-colors hover:border-[var(--nexus-accent)]"
+                  >
+                    <img
+                      src={img.dataUrl}
+                      alt={img.name}
+                      className={`w-full object-contain ${
+                        (currentQuestion.images ?? []).length === 1 ? 'max-h-80' : 'max-h-56'
+                      }`}
+                    />
+                    <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-[11px] font-medium text-[#E6EDF7] opacity-90 transition-opacity group-hover:opacity-100">
+                      <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ampliar
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Campo interativo conforme tipo */}
             <div className="mt-6">
               {currentQuestion.questionType === 'open' && (
@@ -338,7 +382,7 @@ export function ReviewScreen({
                   onChange={(e) => setUserAnswer(e.target.value)}
                   disabled={revealed}
                   placeholder="Escreva sua tentativa de resposta (opcional)..."
-                  className="w-full rounded-lg border border-[#253249] bg-[#07090E] p-3.5 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-3.5 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
                 />
               )}
 
@@ -349,7 +393,7 @@ export function ReviewScreen({
                   onChange={(e) => setUserAnswer(e.target.value)}
                   disabled={revealed}
                   placeholder="Preencha a lacuna..."
-                  className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-4 py-3 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-4 py-3 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
                 />
               )}
 
@@ -358,7 +402,7 @@ export function ReviewScreen({
                   {(currentQuestion.options ?? []).map((opt, idx) => {
                     const isPicked = selectedChoice === idx;
                     const isRight = idx === currentQuestion.correctOptionIndex;
-                    let cls = 'border-[#253249] bg-[#07090E] text-[#CBD5E1] hover:border-sky-400/50';
+                    let cls = 'border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#CBD5E1] hover:border-sky-400/50';
                     if (revealed) {
                       if (isRight) cls = 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200';
                       else if (isPicked) cls = 'border-rose-500/60 bg-rose-500/15 text-rose-200';
@@ -391,7 +435,7 @@ export function ReviewScreen({
                   ].map((item) => {
                     const isPicked = selectedBool === item.val;
                     const isRight = currentQuestion.correctBoolean === item.val;
-                    let cls = 'border-[#253249] bg-[#07090E] text-[#CBD5E1] hover:border-sky-400/50';
+                    let cls = 'border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#CBD5E1] hover:border-sky-400/50';
                     if (revealed) {
                       if (isRight) cls = 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200';
                       else if (isPicked) cls = 'border-rose-500/60 bg-rose-500/15 text-rose-200';
@@ -420,14 +464,14 @@ export function ReviewScreen({
                 <button
                   type="button"
                   onClick={() => setRevealed(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-[#06131F] transition-colors hover:bg-sky-300"
+                  className="inline-flex items-center gap-2 rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300"
                 >
                   <Eye className="h-4 w-4" />
                   Revelar resposta
                 </button>
               </div>
             ) : (
-              <div className="mt-7 space-y-5 border-t border-[#1F2A3D] pt-6">
+              <div className="mt-7 space-y-5 border-t border-[var(--nexus-border)] pt-6">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#94A3B8]">Resposta</span>
@@ -441,7 +485,7 @@ export function ReviewScreen({
                       </span>
                     )}
                   </div>
-                  <p className="rounded-lg bg-[#141B28] p-4 text-sm leading-relaxed text-[#E6EDF7]">
+                  <p className="rounded-lg bg-[var(--nexus-surface)] p-4 text-sm leading-relaxed text-[#E6EDF7]">
                     {currentQuestion.answerText}
                   </p>
                 </div>
@@ -472,6 +516,31 @@ export function ReviewScreen({
           </div>
         )}
       </div>
+
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Imagem ampliada: ${lightboxImage.name}`}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Fechar imagem ampliada"
+            className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={lightboxImage.src}
+            alt={lightboxImage.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </main>
   );
 }

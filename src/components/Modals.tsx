@@ -43,7 +43,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-galaxy-title" className="text-lg font-semibold text-[#E6EDF7]">
             Nova galáxia
@@ -52,7 +52,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#192232] hover:text-[#E6EDF7]"
+            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -73,7 +73,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
                 if (error) setError('');
               }}
               placeholder="Ex: Física, Economia, Música..."
-              className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+              className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
             {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
           </div>
@@ -88,7 +88,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Quais temas pertencem a esta galáxia?"
-              className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+              className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
 
@@ -104,8 +104,8 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
                   aria-pressed={color === c.value}
                   className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
                     color === c.value
-                      ? 'border-sky-400 bg-[#192232] text-[#E6EDF7]'
-                      : 'border-[#1F2A3D] bg-[#07090E] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      ? 'border-sky-400 bg-[var(--nexus-elevated)] text-[#E6EDF7]'
+                      : 'border-[var(--nexus-border)] bg-[var(--nexus-bg)] text-[#94A3B8] hover:text-[#E6EDF7]'
                   }`}
                 >
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.value }} />
@@ -119,13 +119,13 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[#253249] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[#192232]"
+              className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+              className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
               Criar galáxia
             </button>
@@ -217,7 +217,7 @@ export function CreateNodeModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-xl border border-[#1F2A3D] bg-[#0E131D] p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-node-title" className="text-lg font-semibold text-[#E6EDF7]">
             Novo conhecimento
@@ -226,7 +226,7 @@ export function CreateNodeModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#192232] hover:text-[#E6EDF7]"
+            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -247,7 +247,7 @@ export function CreateNodeModal({
                 if (error) setError('');
               }}
               placeholder="Ex: Termodinâmica, Redes CNN, Mitose..."
-              className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+              className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
             {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
           </div>
@@ -264,7 +264,7 @@ export function CreateNodeModal({
                   setGalaxyId(e.target.value);
                   setParentId('');
                 }}
-                className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7]"
+                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
                 {galaxies.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -282,7 +282,7 @@ export function CreateNodeModal({
                 id="node-type"
                 value={nodeType}
                 onChange={(e) => setNodeType(e.target.value as NodeType)}
-                className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7]"
+                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
                 <option value="system">Sistema solar (assunto central)</option>
                 <option value="planet">Planeta (tópico específico)</option>
@@ -301,7 +301,7 @@ export function CreateNodeModal({
                 id="node-parent"
                 value={parentId}
                 onChange={(e) => setParentId(e.target.value)}
-                className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7]"
+                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
                 <option value="">Nenhum (raiz da galáxia)</option>
                 {availableParents.map((n) => (
@@ -322,7 +322,7 @@ export function CreateNodeModal({
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="Ex: Deep Learning"
-                className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
               />
             </div>
           </div>
@@ -337,7 +337,7 @@ export function CreateNodeModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Resumo do conceito principal..."
-              className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+              className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
 
@@ -351,7 +351,7 @@ export function CreateNodeModal({
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
               placeholder="Ex: matemática, prova, base"
-              className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
+              className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
 
@@ -359,13 +359,13 @@ export function CreateNodeModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[#253249] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[#192232]"
+              className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+              className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
               Criar círculo
             </button>

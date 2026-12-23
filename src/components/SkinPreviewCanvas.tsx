@@ -1,0 +1,110 @@
+import { useEffect, useRef } from 'react';
+import type { NodeType } from '../types/nexus';
+import {
+  drawNodeSkinBody,
+  drawNodeSkinOverlay,
+  drawScoreText,
+  getScoreFontOption,
+  type ScoreFontId,
+} from '../engine/nodeSkins';
+
+export interface SkinPreviewCanvasProps {
+  nodeType: NodeType;
+  skinId: string;
+  size: number;
+  radius: number;
+  score: number | null;
+  scoreFontId: ScoreFontId;
+  masteryColor: string;
+  panelColor: string;
+  bgColor: string;
+  fontLoadedTick?: number;
+}
+
+export function SkinPreviewCanvas({
+  nodeType,
+  skinId,
+  size,
+  radius,
+  score,
+  scoreFontId,
+  masteryColor,
+  panelColor,
+  bgColor,
+  fontLoadedTick = 0,
+}: SkinPreviewCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    const cx = size / 2;
+    const cy = size / 2;
+    const opts = {
+      x: cx,
+      y: cy,
+      r: radius,
+      nodeType,
+      skinId,
+      masteryColor,
+      panelColor,
+      bgColor,
+    };
+
+    drawNodeSkinBody(ctx, opts);
+
+    // Aro de domínio demonstrativo
+    ctx.strokeStyle = masteryColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = nodeType === 'system' ? 2 : 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    if (score !== null && score > 0) {
+      const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
+      ctx.strokeStyle = masteryColor;
+      ctx.lineWidth = nodeType === 'system' ? 3 : 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, -Math.PI / 2, endAngle);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+
+    drawNodeSkinOverlay(ctx, opts);
+
+    if (nodeType !== 'star' && score !== null) {
+      const baseFont = nodeType === 'system' ? 11.5 : nodeType === 'planet' ? 10 : 9.5;
+      drawScoreText(
+        ctx,
+        `${score}%`,
+        cx,
+        cy,
+        baseFont,
+        getScoreFontOption(scoreFontId),
+        radius * 1.68
+      );
+    }
+  }, [nodeType, skinId, size, radius, score, scoreFontId, masteryColor, panelColor, bgColor, fontLoadedTick]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    />
+  );
+}

@@ -11,7 +11,7 @@ export type ReviewRating = 1 | 2 | 3 | 4;
 
 export type MasteryStatus = 'unstudied' | 'learning' | 'critical' | 'unstable' | 'mastered';
 
-export type ActiveScreen = 'universe' | 'review' | 'diagnostics';
+export type ActiveScreen = 'universe' | 'review' | 'diagnostics' | 'settings';
 
 export type PanelTab = 'overview' | 'notes' | 'questions' | 'stats';
 
@@ -32,6 +32,7 @@ export interface KnowledgeNode {
   name: string;
   description: string;
   nodeType: NodeType;
+  skinId?: string; // Skin individual opcional; quando ausente, usa a skin global do tipo
   category: string;
   tags: string[];
   positionX: number;
@@ -84,6 +85,7 @@ export interface Question {
   correctBoolean?: boolean; // Para verdadeiro ou falso
   blankAnswer?: string; // Para preenchimento de lacunas
   hint?: string;
+  images?: NoteAttachment[]; // Imagens anexadas à pergunta (Blobs no IndexedDB)
   difficulty: number; // 1 (fácil) a 5 (muito difícil)
   createdAt: string;
 }
@@ -109,9 +111,25 @@ export interface LearningState {
   lastReviewedAt: string | null;
 }
 
+export interface NodeInfluenceItem {
+  nodeId: string;
+  name: string;
+  nodeType: NodeType;
+  score: number | null; // null quando não estudado
+  weightPct: number; // 0..100 (peso na nota final deste astro)
+  contribution: number; // pontos percentuais contribuídos na nota final (0..100)
+  status: MasteryStatus;
+  color: string;
+  isSelf?: boolean; // verdadeiro para a própria nota direta do astro
+  isIncluded: boolean; // false quando não estudado (peso 0%)
+}
+
 export interface NodeMastery {
   nodeId: string;
   score: number | null; // null quando não estudado
+  directScore?: number | null; // Nota apenas das próprias revisões do nó
+  childrenScore?: number | null; // Média dos filhos diretos avaliados na mesma galáxia
+  influences?: NodeInfluenceItem[]; // Quanto a própria nota e cada filho direto influenciam este astro
   status: MasteryStatus;
   color: string;
   directReviewCount: number;

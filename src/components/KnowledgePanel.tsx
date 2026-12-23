@@ -32,6 +32,17 @@ import type {
 import { MASTERY_META } from '../engine/mastery';
 import { createId } from '../engine/storage';
 import { formatIntervalLabel } from '../engine/fsrs';
+import {
+  DEFAULT_APPEARANCE,
+  deriveThemePalette,
+  type AppearanceSettings,
+} from '../engine/appearance';
+import {
+  isValidSkinForType,
+  NODE_SKIN_CATALOG,
+  resolveNodeSkinId,
+} from '../engine/nodeSkins';
+import { SkinPreviewCanvas } from './SkinPreviewCanvas';
 
 interface KnowledgePanelProps {
   node: KnowledgeNode;
@@ -44,6 +55,7 @@ interface KnowledgePanelProps {
   reviewHistory: ReviewHistoryItem[];
   learningStates: Record<string, LearningState>;
   activeTab: PanelTab;
+  appearance?: AppearanceSettings;
   onTabChange: (tab: PanelTab) => void;
   onClose: () => void;
   onFocusNode: (nodeId: string) => void;
@@ -55,8 +67,13 @@ interface KnowledgePanelProps {
   onSaveNote: (nodeId: string, note: NoteEntry) => void;
   onAddAttachmentBlob?: (nodeId: string, file: File, kind: 'image' | 'file') => void;
   onDeleteAttachment?: (nodeId: string, attachmentId: string) => void;
-  onCreateQuestion: (question: Question) => void;
-  onUpdateQuestion: (questionId: string, patch: Partial<Question>) => void;
+  onCreateQuestion: (question: Question, imageFiles?: File[]) => void;
+  onUpdateQuestion: (
+    questionId: string,
+    patch: Partial<Question>,
+    newImageFiles?: File[],
+    removedImageIds?: string[]
+  ) => void;
   onDeleteQuestion: (questionId: string) => void;
   onStartReviewNode: (nodeId: string) => void;
   onNotify: (msg: string) => void;
@@ -105,6 +122,10 @@ function formatDueDate(iso: string | null): string {
   return `Em ${formatIntervalLabel(diffDays)}`;
 }
 
+function formatDecimalPtBr(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace('.', ',');
+}
+
 export function KnowledgePanel(props: KnowledgePanelProps) {
   const {
     node,
@@ -119,6 +140,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     activeTab,
     onTabChange,
     onClose,
+    onFocusNode,
   } = props;
 
   const meta = MASTERY_META[mastery.status];
@@ -153,6 +175,18 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const [qBlank, setQBlank] = useState('');
   const [qDifficulty, setQDifficulty] = useState(2);
   const [qError, setQError] = useState('');
+  const [qExistingImages, setQExistingImages] = useState<NoteAttachment[]>([]);
+  const [qRemovedImageIds, setQRemovedImageIds] = useState<string[]>([]);
+  const [qPendingImages, setQPendingImages] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
+  const [qDragOver, setQDragOver] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
+
+  const clearPendingQuestionImages = () => {
+    setQPendingImages((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+  };
 
   useEffect(() => {
     setNameDraft(node.name);
@@ -164,6 +198,9 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     setShowQuestionForm(false);
     setEditingQuestionId(null);
     setQError('');
+    setQExistingImages([]);
+    setQRemovedImageIds([]);
+    clearPendingQuestionImages();
   }, [node.id]);
 
   // Autosave de anotações
@@ -296,6 +333,59 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     setNoteDraft((prev) => (prev ? `${prev}\n${snippet}` : snippet));
   };
 
+  const addPendingQuestionFiles = (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (incoming.length === 0) return;
+    const accepted: Array<{ id: string; file: File; previewUrl: string }> = [];
+    for (const file of incoming) {
+      if (file.size > 50 * 1024 * 1024) {
+        props.onNotify(`A imagem "${file.name}" ultrapassa o limite de 50 MB.`);
+        continue;
+      }
+      accepted.push({
+        id: createId('pimg'),
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+    if (accepted.length > 0) {
+      setQPendingImages((prev) => [...prev, ...accepted]);
+    }
+  };
+
+  const removePendingQuestionImage = (pendingId: string) => {
+    setQPendingImages((prev) => {
+      const target = prev.find((p) => p.id === pendingId);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== pendingId);
+    });
+  };
+
+  const removeExistingQuestionImage = (imageId: string) => {
+    setQExistingImages((prev) => prev.filter((img) => img.id !== imageId));
+    setQRemovedImageIds((prev) => (prev.includes(imageId) ? prev : [...prev, imageId]));
+  };
+
+  const handleQuestionPaste = (e: React.ClipboardEvent<HTMLFormElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const pastedFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) {
+          const named = new File([f], f.name || `imagem-colada-${Date.now()}.png`, {
+            type: f.type,
+          });
+          pastedFiles.push(named);
+        }
+      }
+    }
+    if (pastedFiles.length > 0) {
+      addPendingQuestionFiles(pastedFiles);
+    }
+  };
+
   const resetQuestionForm = () => {
     setEditingQuestionId(null);
     setQType('open');
@@ -307,9 +397,13 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     setQBlank('');
     setQDifficulty(2);
     setQError('');
+    setQExistingImages([]);
+    setQRemovedImageIds([]);
+    clearPendingQuestionImages();
   };
 
   const startEditQuestion = (q: Question) => {
+    clearPendingQuestionImages();
     setEditingQuestionId(q.id);
     setQType(q.questionType);
     setQText(q.questionText);
@@ -319,6 +413,8 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     setQCorrectBool(q.correctBoolean ?? true);
     setQBlank(q.blankAnswer ?? '');
     setQDifficulty(q.difficulty);
+    setQExistingImages(q.images ?? []);
+    setQRemovedImageIds([]);
     setQError('');
     setShowQuestionForm(true);
   };
@@ -370,15 +466,25 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
       blankAnswer: qType === 'fill_blank' ? qBlank.trim() : undefined,
     };
 
+    const newFiles = qPendingImages.map((p) => p.file);
+
     if (editingQuestionId) {
-      props.onUpdateQuestion(editingQuestionId, payload);
+      props.onUpdateQuestion(
+        editingQuestionId,
+        { ...payload, images: qExistingImages },
+        newFiles,
+        qRemovedImageIds
+      );
     } else {
-      props.onCreateQuestion({
-        id: createId('q'),
-        nodeId: node.id,
-        createdAt: new Date().toISOString(),
-        ...(payload as Omit<Question, 'id' | 'nodeId' | 'createdAt'>),
-      });
+      props.onCreateQuestion(
+        {
+          id: createId('q'),
+          nodeId: node.id,
+          createdAt: new Date().toISOString(),
+          ...(payload as Omit<Question, 'id' | 'nodeId' | 'createdAt'>),
+        },
+        newFiles
+      );
     }
     resetQuestionForm();
     setShowQuestionForm(false);
@@ -400,10 +506,10 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   return (
     <aside
       aria-label={`Painel de conhecimento: ${node.name}`}
-      className="animate-panel-in fixed inset-y-14 right-0 z-30 flex w-full flex-col border-l border-[#1F2A3D] bg-[#0E131D]/98 shadow-2xl backdrop-blur-sm sm:w-[440px]"
+      className="animate-panel-in fixed inset-y-14 right-0 z-30 flex w-full flex-col border-l border-[var(--nexus-border)] bg-[var(--nexus-panel)]/98 shadow-2xl backdrop-blur-sm sm:w-[440px]"
     >
       {/* Cabeçalho do painel */}
-      <div className="shrink-0 border-b border-[#1F2A3D] px-5 pt-4 pb-3">
+      <div className="shrink-0 border-b border-[var(--nexus-border)] px-5 pt-4 pb-3">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-xs text-[#94A3B8]">
             <span
@@ -422,7 +528,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               onClick={() => props.onFocusNode(node.id)}
               aria-label="Centralizar círculo no mapa"
               title="Centralizar no mapa"
-              className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#192232] hover:text-[#E6EDF7]"
+              className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
             >
               <Crosshair className="h-4 w-4" />
             </button>
@@ -430,7 +536,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               type="button"
               onClick={onClose}
               aria-label="Fechar painel lateral"
-              className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[#192232] hover:text-[#E6EDF7]"
+              className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -467,7 +573,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
 
         {/* Abas do painel */}
-        <div role="tablist" aria-label="Seções do tópico" className="mt-3.5 flex gap-5 border-t border-[#1F2A3D] pt-2.5">
+        <div role="tablist" aria-label="Seções do tópico" className="mt-3.5 flex gap-5 border-t border-[var(--nexus-border)] pt-2.5">
           {(
             [
               { id: 'overview', label: 'Visão geral' },
@@ -508,7 +614,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 type="button"
                 onClick={() => props.onStartReviewNode(node.id)}
                 disabled={questions.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-2 text-xs font-semibold text-[#06131F] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Play className="h-3.5 w-3.5" />
                 Revisar tópico
@@ -516,7 +622,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               <button
                 type="button"
                 onClick={() => props.onAddSubtopic(node.galaxyId, node.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#253249] bg-[#141B28] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[#192232]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Criar subtópico
@@ -524,7 +630,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             </div>
 
             {/* Propriedades editáveis */}
-            <div className="space-y-3 border-t border-[#1F2A3D] pt-4">
+            <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
               <div>
                 <label htmlFor="edit-node-name" className="mb-1 block text-xs text-[#94A3B8]">
                   Nome
@@ -535,7 +641,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onBlur={commitOverviewPatch}
-                  className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7]"
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
                 />
               </div>
 
@@ -549,7 +655,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   value={descDraft}
                   onChange={(e) => setDescDraft(e.target.value)}
                   onBlur={commitOverviewPatch}
-                  className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-sm text-[#E6EDF7]"
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
                 />
               </div>
 
@@ -564,7 +670,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     value={catDraft}
                     onChange={(e) => setCatDraft(e.target.value)}
                     onBlur={commitOverviewPatch}
-                    className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-xs text-[#E6EDF7]"
+                    className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-xs text-[#E6EDF7]"
                   />
                 </div>
                 <div>
@@ -577,10 +683,11 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     onChange={(e) =>
                       props.onUpdateNode(node.id, {
                         nodeType: e.target.value as NodeType,
+                        skinId: undefined,
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-2.5 py-2 text-xs text-[#E6EDF7]"
+                    className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-2 text-xs text-[#E6EDF7]"
                   >
                     {Object.entries(NODE_TYPE_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -602,20 +709,108 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   onChange={(e) => setTagsDraft(e.target.value)}
                   onBlur={commitOverviewPatch}
                   placeholder="ex: genes, dupla-hélice"
-                  className="w-full rounded-lg border border-[#253249] bg-[#07090E] px-3 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                 />
               </div>
+
+              {/* Skin individual deste astro */}
+              {(() => {
+                const effAppearance = props.appearance ?? DEFAULT_APPEARANCE;
+                const themePalette = deriveThemePalette(effAppearance);
+                const catalog = NODE_SKIN_CATALOG[node.nodeType];
+                const hasCustomOverride = isValidSkinForType(node.nodeType, node.skinId);
+                const activeSkinId = resolveNodeSkinId(
+                  node.nodeType,
+                  node.skinId,
+                  effAppearance.nodeSkins
+                );
+                const previewRadius =
+                  node.nodeType === 'system'
+                    ? 18
+                    : node.nodeType === 'planet'
+                      ? 15
+                      : 13;
+
+                return (
+                  <div className="pt-1">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-xs text-[#94A3B8]">Skin deste astro</span>
+                      {hasCustomOverride ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            props.onUpdateNode(node.id, {
+                              skinId: undefined,
+                              updatedAt: new Date().toISOString(),
+                            })
+                          }
+                          className="text-[11px] font-medium text-[var(--nexus-accent)] hover:underline"
+                        >
+                          Usar padrão
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-[#64748B]">Padrão global</span>
+                      )}
+                    </div>
+
+                    <div
+                      className={`grid gap-1.5 ${
+                        catalog.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+                      }`}
+                    >
+                      {catalog.map((option) => {
+                        const selected = activeSkinId === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            title={`${option.name} — ${option.description}`}
+                            aria-label={`Usar skin ${option.name} em ${node.name}`}
+                            aria-pressed={selected}
+                            onClick={() =>
+                              props.onUpdateNode(node.id, {
+                                skinId: option.id,
+                                updatedAt: new Date().toISOString(),
+                              })
+                            }
+                            className={`flex flex-col items-center rounded-lg border px-1 py-1.5 transition-colors ${
+                              selected
+                                ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)] ring-1 ring-[var(--nexus-accent)]'
+                                : 'border-[var(--nexus-border)] bg-[var(--nexus-surface)] hover:border-[var(--nexus-border-strong)]'
+                            }`}
+                          >
+                            <SkinPreviewCanvas
+                              nodeType={node.nodeType}
+                              skinId={option.id}
+                              size={46}
+                              radius={previewRadius}
+                              score={node.nodeType === 'star' ? null : mastery.score}
+                              scoreFontId={effAppearance.scoreFont}
+                              masteryColor={mastery.color}
+                              panelColor={themePalette.panel}
+                              bgColor={themePalette.bg}
+                            />
+                            <span className="mt-0.5 max-w-full truncate text-[9.5px] font-medium text-[#CBD5E1]">
+                              {option.name.replace('Gigante ', '').replace('Mundo ', '').replace('Sol ', '')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Hierarquia */}
             {(parentNode || childNodes.length > 0) && (
-              <div className="space-y-2 border-t border-[#1F2A3D] pt-4">
+              <div className="space-y-2 border-t border-[var(--nexus-border)] pt-4">
                 <h3 className="text-xs font-semibold text-[#CBD5E1]">Estrutura hierárquica</h3>
                 {parentNode && (
                   <button
                     type="button"
                     onClick={() => props.onFocusNode(parentNode.id)}
-                    className="flex w-full items-center justify-between rounded-lg bg-[#141B28] px-3 py-2 text-left text-xs text-[#CBD5E1] hover:bg-[#192232]"
+                    className="flex w-full items-center justify-between rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-left text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
                   >
                     <span>Acima: {parentNode.name}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#94A3B8]" />
@@ -628,7 +823,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                         key={child.id}
                         type="button"
                         onClick={() => props.onFocusNode(child.id)}
-                        className="flex w-full items-center justify-between rounded-lg bg-[#141B28] px-3 py-2 text-left text-xs text-[#E6EDF7] hover:bg-[#192232]"
+                        className="flex w-full items-center justify-between rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-left text-xs text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                       >
                         <span className="truncate">{child.name}</span>
                         <span className="shrink-0 text-[#94A3B8]">{NODE_TYPE_LABELS[child.nodeType]}</span>
@@ -640,7 +835,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             )}
 
             {/* Conexões transversais */}
-            <div className="space-y-3 border-t border-[#1F2A3D] pt-4">
+            <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
               <h3 className="text-xs font-semibold text-[#CBD5E1]">
                 Conexões ({nodeConnections.length})
               </h3>
@@ -658,7 +853,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     return (
                       <li
                         key={conn.id}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-[#141B28] px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-xs"
                       >
                         <button
                           type="button"
@@ -675,7 +870,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                           type="button"
                           onClick={() => props.onDeleteConnection(conn.id)}
                           aria-label={`Remover conexão com ${other.name}`}
-                          className="rounded p-1 text-[#64748B] hover:bg-[#192232] hover:text-rose-400"
+                          className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -685,13 +880,13 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 </ul>
               )}
 
-              <form onSubmit={handleAddConn} className="space-y-2 rounded-lg border border-[#1F2A3D] bg-[#07090E]/60 p-3">
+              <form onSubmit={handleAddConn} className="space-y-2 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]/60 p-3">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <select
                     aria-label="Tópico para conectar"
                     value={connTargetId}
                     onChange={(e) => setConnTargetId(e.target.value)}
-                    className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2 py-1.5 text-xs text-[#E6EDF7]"
+                    className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2 py-1.5 text-xs text-[#E6EDF7]"
                   >
                     <option value="">Selecionar tópico...</option>
                     {availableConnTargets.map((n) => (
@@ -704,7 +899,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     aria-label="Tipo de relação"
                     value={connType}
                     onChange={(e) => setConnType(e.target.value as ConnectionType)}
-                    className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2 py-1.5 text-xs text-[#E6EDF7]"
+                    className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2 py-1.5 text-xs text-[#E6EDF7]"
                   >
                     {Object.entries(CONNECTION_TYPE_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -719,12 +914,12 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     value={connLabel}
                     onChange={(e) => setConnLabel(e.target.value)}
                     placeholder="Motivo da ligação (opcional)"
-                    className="min-w-0 flex-1 rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                    className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                   />
                   <button
                     type="submit"
                     disabled={!connTargetId}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#192232] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[#253249] disabled:opacity-40"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--nexus-elevated)] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[#253249] disabled:opacity-40"
                   >
                     <Link2 className="h-3.5 w-3.5" />
                     Conectar
@@ -734,7 +929,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             </div>
 
             {/* Zona de exclusão */}
-            <div className="border-t border-[#1F2A3D] pt-4">
+            <div className="border-t border-[var(--nexus-border)] pt-4">
               <button
                 type="button"
                 onClick={() => props.onDeleteNode(node.id)}
@@ -763,21 +958,21 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 <button
                   type="button"
                   onClick={() => insertSnippet('## Subtítulo')}
-                  className="rounded border border-[#1F2A3D] bg-[#141B28] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[#192232]"
+                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
                 >
                   Título
                 </button>
                 <button
                   type="button"
                   onClick={() => insertSnippet('- Item da lista')}
-                  className="rounded border border-[#1F2A3D] bg-[#141B28] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[#192232]"
+                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
                 >
                   Lista
                 </button>
                 <button
                   type="button"
                   onClick={() => insertSnippet('Referência: ')}
-                  className="rounded border border-[#1F2A3D] bg-[#141B28] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[#192232]"
+                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
                 >
                   Referência
                 </button>
@@ -792,19 +987,19 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   setNoteSavedStamp('Salvando...');
                 }}
                 placeholder="Registre explicações, fórmulas, exemplos e referências para este conceito..."
-                className="w-full rounded-lg border border-[#253249] bg-[#07090E] p-3 text-sm leading-relaxed text-[#E6EDF7] placeholder:text-[#64748B]"
+                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-3 text-sm leading-relaxed text-[#E6EDF7] placeholder:text-[#64748B]"
               />
             </div>
 
             {/* Links externos */}
-            <div className="space-y-2.5 border-t border-[#1F2A3D] pt-4">
+            <div className="space-y-2.5 border-t border-[var(--nexus-border)] pt-4">
               <h3 className="text-xs font-semibold text-[#CBD5E1]">Links e referências</h3>
               {(note?.links ?? []).length > 0 && (
                 <ul className="space-y-1.5">
                   {(note?.links ?? []).map((lnk) => (
                     <li
                       key={lnk.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[#141B28] px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-xs"
                     >
                       <a
                         href={lnk.url}
@@ -833,7 +1028,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   value={linkTitle}
                   onChange={(e) => setLinkTitle(e.target.value)}
                   placeholder="Título do link"
-                  className="w-full rounded-md border border-[#253249] bg-[#07090E] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                  className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                 />
                 <div className="flex gap-2">
                   <input
@@ -841,11 +1036,11 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     placeholder="https://..."
-                    className="min-w-0 flex-1 rounded-md border border-[#253249] bg-[#07090E] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                    className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 rounded-md bg-[#192232] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[#253249]"
+                    className="shrink-0 rounded-md bg-[var(--nexus-elevated)] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[#253249]"
                   >
                     Adicionar
                   </button>
@@ -854,11 +1049,11 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             </div>
 
             {/* Imagens e arquivos locais */}
-            <div className="space-y-3 border-t border-[#1F2A3D] pt-4">
+            <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#CBD5E1]">Imagens e arquivos</h3>
                 <div className="flex gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#253249] bg-[#141B28] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#192232]">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
                     <ImagePlus className="h-3.5 w-3.5" />
                     Imagem
                     <input
@@ -868,7 +1063,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       onChange={(e) => handleFileAttach(e, 'image')}
                     />
                   </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#253249] bg-[#141B28] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[#192232]">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
                     <Paperclip className="h-3.5 w-3.5" />
                     Arquivo
                     <input
@@ -887,7 +1082,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               ) : (
                 <div className="space-y-2.5">
                   {(note?.attachments ?? []).map((att) => (
-                    <div key={att.id} className="overflow-hidden rounded-lg border border-[#1F2A3D] bg-[#07090E]">
+                    <div key={att.id} className="overflow-hidden rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]">
                       {att.kind === 'image' && (
                         <img
                           src={att.dataUrl}
@@ -935,7 +1130,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   resetQuestionForm();
                   setShowQuestionForm((v) => !v);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {showQuestionForm ? 'Fechar formulário' : 'Nova pergunta'}
@@ -945,7 +1140,8 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             {showQuestionForm && (
               <form
                 onSubmit={handleSaveQuestion}
-                className="space-y-3 rounded-lg border border-[#253249] bg-[#07090E] p-4"
+                onPaste={handleQuestionPaste}
+                className="space-y-3 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-4"
               >
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -956,7 +1152,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       id="q-type"
                       value={qType}
                       onChange={(e) => setQType(e.target.value as QuestionType)}
-                      className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
+                      className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
                     >
                       {Object.entries(QUESTION_TYPE_LABELS).map(([k, v]) => (
                         <option key={k} value={k}>
@@ -973,7 +1169,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       id="q-diff"
                       value={qDifficulty}
                       onChange={(e) => setQDifficulty(Number(e.target.value))}
-                      className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
+                      className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
                     >
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
@@ -1001,7 +1197,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                         ? 'Ex: No RNA, a timina é substituída pela _____.'
                         : 'Digite a pergunta...'
                     }
-                    className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                    className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                   />
                 </div>
 
@@ -1026,7 +1222,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                             setQOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
                           }
                           placeholder={`Alternativa ${idx + 1}`}
-                          className="flex-1 rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                          className="flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                         />
                       </div>
                     ))}
@@ -1041,7 +1237,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       className={`flex-1 rounded-md border py-1.5 text-xs font-medium ${
                         qCorrectBool
                           ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                          : 'border-[#253249] text-[#94A3B8]'
+                          : 'border-[var(--nexus-border-strong)] text-[#94A3B8]'
                       }`}
                     >
                       Verdadeiro
@@ -1052,7 +1248,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       className={`flex-1 rounded-md border py-1.5 text-xs font-medium ${
                         !qCorrectBool
                           ? 'border-rose-500/60 bg-rose-500/15 text-rose-300'
-                          : 'border-[#253249] text-[#94A3B8]'
+                          : 'border-[var(--nexus-border-strong)] text-[#94A3B8]'
                       }`}
                     >
                       Falso
@@ -1071,7 +1267,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       value={qBlank}
                       onChange={(e) => setQBlank(e.target.value)}
                       placeholder="Ex: uracila"
-                      className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
+                      className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7]"
                     />
                   </div>
                 )}
@@ -1086,8 +1282,96 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     value={qAnswer}
                     onChange={(e) => setQAnswer(e.target.value)}
                     placeholder="Explique o raciocínio..."
-                    className="w-full rounded-md border border-[#253249] bg-[#0E131D] px-2.5 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                    className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                   />
+                </div>
+
+                {/* Imagens da pergunta (exibidas durante a revisão) */}
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setQDragOver(true);
+                  }}
+                  onDragLeave={() => setQDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setQDragOver(false);
+                    addPendingQuestionFiles(e.dataTransfer.files);
+                  }}
+                  className={`space-y-2 rounded-md border border-dashed p-3 transition-colors ${
+                    qDragOver
+                      ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)]'
+                      : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-[#94A3B8]">
+                      Imagens da pergunta (opcional)
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
+                      <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Adicionar imagem
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) addPendingQuestionFiles(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {qExistingImages.length === 0 && qPendingImages.length === 0 ? (
+                    <p className="text-[11px] text-[#64748B]">
+                      Arraste, cole (Ctrl+V) ou clique em adicionar. Elas aparecem na hora da revisão.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      {qExistingImages.map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative overflow-hidden rounded-md border border-[var(--nexus-border)] bg-[var(--nexus-bg)]"
+                        >
+                          <img
+                            src={img.dataUrl}
+                            alt={img.name}
+                            className="h-16 w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeExistingQuestionImage(img.id)}
+                            aria-label={`Remover imagem ${img.name}`}
+                            className="absolute top-1 right-1 rounded-full bg-black/75 p-0.5 text-white hover:bg-rose-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                      {qPendingImages.map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative overflow-hidden rounded-md border border-[var(--nexus-accent)]/60 bg-[var(--nexus-bg)]"
+                        >
+                          <img
+                            src={img.previewUrl}
+                            alt={img.file.name}
+                            className="h-16 w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removePendingQuestionImage(img.id)}
+                            aria-label={`Remover imagem ${img.file.name}`}
+                            className="absolute top-1 right-1 rounded-full bg-black/75 p-0.5 text-white hover:bg-rose-500"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {qError && <p className="text-xs text-rose-400">{qError}</p>}
@@ -1099,13 +1383,13 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       resetQuestionForm();
                       setShowQuestionForm(false);
                     }}
-                    className="rounded-md border border-[#253249] px-3 py-1.5 text-xs text-[#CBD5E1]"
+                    className="rounded-md border border-[var(--nexus-border-strong)] px-3 py-1.5 text-xs text-[#CBD5E1]"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1 rounded-md bg-sky-400 px-3 py-1.5 text-xs font-semibold text-[#06131F] hover:bg-sky-300"
+                    className="inline-flex items-center gap-1 rounded-md bg-sky-400 px-3 py-1.5 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
                   >
                     <Check className="h-3.5 w-3.5" />
                     {editingQuestionId ? 'Salvar alterações' : 'Adicionar pergunta'}
@@ -1115,7 +1399,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
             )}
 
             {questions.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#253249] p-5 text-center">
+              <div className="rounded-lg border border-dashed border-[var(--nexus-border-strong)] p-5 text-center">
                 <p className="text-xs text-[#94A3B8]">
                   Nenhuma pergunta cadastrada neste círculo ainda.
                 </p>
@@ -1127,7 +1411,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   return (
                     <li
                       key={q.id}
-                      className="rounded-lg border border-[#1F2A3D] bg-[#141B28] p-3.5"
+                      className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5"
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
                         <span>
@@ -1138,7 +1422,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                             type="button"
                             onClick={() => startEditQuestion(q)}
                             aria-label="Editar pergunta"
-                            className="rounded p-1 hover:bg-[#192232] hover:text-[#E6EDF7]"
+                            className="rounded p-1 hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </button>
@@ -1146,17 +1430,36 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                             type="button"
                             onClick={() => props.onDeleteQuestion(q.id)}
                             aria-label="Excluir pergunta"
-                            className="rounded p-1 hover:bg-[#192232] hover:text-rose-400"
+                            className="rounded p-1 hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </div>
                       <p className="text-sm font-medium text-[#E6EDF7]">{q.questionText}</p>
+                      {(q.images ?? []).length > 0 && (
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          {(q.images ?? []).map((img) => (
+                            <button
+                              key={img.id}
+                              type="button"
+                              onClick={() => setLightboxImage({ src: img.dataUrl, name: img.name })}
+                              className="overflow-hidden rounded-md border border-[var(--nexus-border)] bg-[var(--nexus-bg)] transition-colors hover:border-[var(--nexus-accent)]"
+                              aria-label={`Ampliar imagem ${img.name}`}
+                            >
+                              <img
+                                src={img.dataUrl}
+                                alt={img.name}
+                                className="h-20 w-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <p className="mt-1.5 text-xs text-[#94A3B8]">
                         Resposta: {q.answerText}
                       </p>
-                      <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 border-t border-[#1F2A3D] pt-2 font-mono text-[11px] text-[#64748B] tabular-nums">
+                      <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--nexus-border)] pt-2 font-mono text-[11px] text-[#64748B] tabular-nums">
                         <span>Próxima: {formatDueDate(st?.dueDate ?? null)}</span>
                         {st && st.lastReviewedAt && (
                           <>
@@ -1176,14 +1479,21 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         {activeTab === 'stats' && (
           <div className="space-y-5">
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-[#1F2A3D] bg-[#141B28] p-3.5">
+              <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5">
                 <div className="text-xs text-[#94A3B8]">Domínio estimado</div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums" style={{ color: mastery.color }}>
                   {mastery.score !== null ? `${mastery.score}%` : '—'}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#64748B]">{meta.label}</div>
+                {mastery.childrenScore !== null && mastery.childrenScore !== undefined && (
+                  <div className="mt-1 font-mono text-[10px] text-[#94A3B8] tabular-nums">
+                    {mastery.directScore !== null && mastery.directScore !== undefined
+                      ? `Própria: ${mastery.directScore}% · Abaixo: ${mastery.childrenScore}%`
+                      : `Média abaixo: ${mastery.childrenScore}%`}
+                  </div>
+                )}
               </div>
-              <div className="rounded-lg border border-[#1F2A3D] bg-[#141B28] p-3.5">
+              <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5">
                 <div className="text-xs text-[#94A3B8]">Taxa de acerto</div>
                 <div className="mt-1 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
                   {mastery.accuracy !== null ? `${mastery.accuracy}%` : '—'}
@@ -1192,19 +1502,19 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   {mastery.directReviewCount} {mastery.directReviewCount === 1 ? 'avaliação' : 'avaliações'}
                 </div>
               </div>
-              <div className="rounded-lg border border-[#1F2A3D] bg-[#141B28] p-3.5">
+              <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5">
                 <div className="text-xs text-[#94A3B8]">Confiança da memória</div>
                 <div className="mt-1 font-mono text-xl font-semibold text-[#E6EDF7] tabular-nums">
                   {mastery.confidence}%
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#07090E]">
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--nexus-bg)]">
                   <div
                     className="h-full rounded-full bg-sky-400 transition-all"
                     style={{ width: `${mastery.confidence}%` }}
                   />
                 </div>
               </div>
-              <div className="rounded-lg border border-[#1F2A3D] bg-[#141B28] p-3.5">
+              <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5">
                 <div className="text-xs text-[#94A3B8]">Próxima revisão</div>
                 <div className="mt-1 font-mono text-base font-semibold text-[#E6EDF7] tabular-nums">
                   {formatDueDate(mastery.nextDueAt)}
@@ -1215,8 +1525,143 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               </div>
             </div>
 
+            {/* Influência de cada astro na nota */}
+            {(() => {
+              const influences = mastery.influences ?? [];
+              const childInfluences = influences.filter((item) => !item.isSelf);
+              const includedInfluences = influences.filter((item) => item.isIncluded);
+              const hasCrossGalaxyChildren = allNodes.some(
+                (n) => n.parentId === node.id && n.galaxyId !== node.galaxyId
+              );
+
+              return (
+                <div className="border-t border-[var(--nexus-border)] pt-4">
+                  <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                    <h3 className="text-xs font-semibold text-[#CBD5E1]">Influência na nota</h3>
+                    {childInfluences.length > 0 && mastery.score !== null && (
+                      <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                        Total: {mastery.score}%
+                      </span>
+                    )}
+                  </div>
+
+                  {childInfluences.length === 0 ? (
+                    <p className="text-xs text-[#64748B]">
+                      {hasCrossGalaxyChildren
+                        ? 'Sem subtópicos na mesma galáxia — subtópicos de outra galáxia não entram neste cálculo.'
+                        : 'Sem subtópicos conectados abaixo nesta galáxia — a nota vem 100% das próprias revisões.'}
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {includedInfluences.length > 0 && (
+                        <div
+                          className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--nexus-bg)]"
+                          role="img"
+                          aria-label={`Composição da nota: ${includedInfluences
+                            .map(
+                              (item) =>
+                                `${item.isSelf ? 'Própria' : item.name} +${formatDecimalPtBr(item.contribution)} pontos`
+                            )
+                            .join(', ')}`}
+                        >
+                          {includedInfluences.map((item) => (
+                            <div
+                              key={item.isSelf ? '__self__' : item.nodeId}
+                              title={`${item.isSelf ? 'Própria (revisões diretas)' : item.name}: ${item.score}% × peso ${formatDecimalPtBr(item.weightPct)}% = +${formatDecimalPtBr(item.contribution)} pts`}
+                              className="h-full first:rounded-l-full last:rounded-r-full transition-all"
+                              style={{
+                                width: `${Math.max(0, Math.min(100, item.contribution))}%`,
+                                backgroundColor: item.color,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      <ul className="divide-y divide-[var(--nexus-border)] rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)]">
+                        {influences.map((item) => {
+                          const rowContent = (
+                            <>
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: item.color }}
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1 truncate text-xs font-medium text-[#E6EDF7]">
+                                    <span className="truncate">
+                                      {item.isSelf ? 'Própria (revisões diretas)' : item.name}
+                                    </span>
+                                    {!item.isSelf && (
+                                      <ArrowUpRight className="h-3 w-3 shrink-0 text-[#64748B]" />
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B]">
+                                    {item.isSelf
+                                      ? `Avaliações deste astro · peso ${formatDecimalPtBr(item.weightPct)}%`
+                                      : `${NODE_TYPE_LABELS[item.nodeType]} · peso ${formatDecimalPtBr(item.weightPct)}%`}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="shrink-0 text-right font-mono tabular-nums">
+                                {item.isIncluded ? (
+                                  <>
+                                    <div className="text-xs font-semibold text-[#E6EDF7]">
+                                      +{formatDecimalPtBr(item.contribution)} pts
+                                    </div>
+                                    <div className="text-[10px] text-[#94A3B8]">
+                                      {item.score}%
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="text-[11px] text-[#64748B]">0%</div>
+                                    <div className="text-[10px] text-[#64748B]">Sem nota</div>
+                                  </>
+                                )}
+                              </div>
+                            </>
+                          );
+
+                          if (item.isSelf) {
+                            return (
+                              <li
+                                key="__self__"
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                              >
+                                {rowContent}
+                              </li>
+                            );
+                          }
+
+                          return (
+                            <li key={item.nodeId}>
+                              <button
+                                type="button"
+                                onClick={() => onFocusNode(item.nodeId)}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-white/5"
+                              >
+                                {rowContent}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+
+                      {hasCrossGalaxyChildren && (
+                        <p className="text-[11px] text-[#64748B]">
+                          Subtópicos de outra galáxia não entram neste cálculo.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Evolução recente (barras de avaliação) */}
-            <div className="border-t border-[#1F2A3D] pt-4">
+            <div className="border-t border-[var(--nexus-border)] pt-4">
               <h3 className="mb-3 text-xs font-semibold text-[#CBD5E1]">
                 Evolução das últimas avaliações
               </h3>
@@ -1225,7 +1670,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   Responda perguntas deste círculo no modo Revisão para acompanhar sua evolução.
                 </p>
               ) : (
-                <div className="flex h-24 items-end gap-1.5 rounded-lg border border-[#1F2A3D] bg-[#07090E] p-3">
+                <div className="flex h-24 items-end gap-1.5 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)] p-3">
                   {sortedHistory
                     .slice(0, 14)
                     .reverse()
@@ -1255,9 +1700,9 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
 
             {/* Histórico detalhado */}
             {sortedHistory.length > 0 && (
-              <div className="border-t border-[#1F2A3D] pt-4">
+              <div className="border-t border-[var(--nexus-border)] pt-4">
                 <h3 className="mb-2.5 text-xs font-semibold text-[#CBD5E1]">Histórico recente</h3>
-                <ul className="divide-y divide-[#1F2A3D]">
+                <ul className="divide-y divide-[var(--nexus-border)]">
                   {sortedHistory.slice(0, 10).map((item) => {
                     const q = questions.find((x) => x.id === item.questionId);
                     return (
@@ -1288,6 +1733,31 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
           </div>
         )}
       </div>
+
+      {lightboxImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Visualização ampliada: ${lightboxImage.name}`}
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Fechar imagem ampliada"
+            className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={lightboxImage.src}
+            alt={lightboxImage.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+          />
+        </div>
+      )}
     </aside>
   );
 }

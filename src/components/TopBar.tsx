@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Settings } from 'lucide-react';
 import type { ActiveScreen } from '../types/nexus';
 
 interface TopBarProps {
@@ -15,12 +15,14 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
     { id: 'diagnostics', label: 'Diagnóstico' },
   ];
 
+  const isSettings = activeScreen === 'settings';
+
   return (
-    <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#1F2A3D] bg-[#07090E]/95 px-4 backdrop-blur-sm sm:gap-8 sm:px-6">
+    <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--nexus-border)] bg-[var(--nexus-bg)]/95 px-4 backdrop-blur-sm sm:gap-8 sm:px-6">
       <button
         type="button"
         onClick={() => onNavigate('universe')}
-        className="whitespace-nowrap shrink-0 text-base font-bold tracking-[0.14em] text-[#E6EDF7] transition-colors hover:text-sky-300"
+        className="whitespace-nowrap shrink-0 text-base font-bold tracking-[0.14em] text-[#E6EDF7] transition-colors hover:text-[var(--nexus-accent-hover)]"
       >
         NEXUS
       </button>
@@ -42,7 +44,7 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-0 -bottom-[15px] left-0 h-[2px] bg-sky-400"
+                  className="absolute right-0 -bottom-[15px] left-0 h-[2px] bg-[var(--nexus-accent)]"
                 />
               )}
             </button>
@@ -50,15 +52,32 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
         })}
       </nav>
 
-      <button
-        type="button"
-        onClick={onCreateNode}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-2 text-xs font-semibold text-[#06131F] whitespace-nowrap transition-colors hover:bg-sky-300 sm:px-4"
-      >
-        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Novo conhecimento</span>
-        <span className="sm:hidden">Novo</span>
-      </button>
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onNavigate('settings')}
+          aria-label="Configurações"
+          title="Configurações e aparência"
+          aria-current={isSettings ? 'page' : undefined}
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            isSettings
+              ? 'border-[var(--nexus-accent)] bg-[var(--nexus-elevated)] text-[var(--nexus-accent)]'
+              : 'border-[var(--nexus-border)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:border-[var(--nexus-border-strong)] hover:text-[#E6EDF7]'
+          }`}
+        >
+          <Settings className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onCreateNode}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] whitespace-nowrap transition-colors hover:bg-[var(--nexus-accent-hover)] sm:px-4"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Novo conhecimento</span>
+          <span className="sm:hidden">Novo</span>
+        </button>
+      </div>
     </header>
   );
 }

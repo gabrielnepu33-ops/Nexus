@@ -43,13 +43,16 @@ export function hitTestNode(
   worldX: number,
   worldY: number,
   nodes: KnowledgeNode[],
-  cameraZoom: number
+  cameraZoom: number,
+  isInteractiveNode?: (node: KnowledgeNode) => boolean
 ): KnowledgeNode | null {
   // Garante alvo mínimo confortável para clique/toque em qualquer nível de zoom
   const minWorldHit = 20 / Math.max(cameraZoom, 0.25);
 
   // Testa nós menores primeiro (luas sobre planetas) para seleção precisa
-  const ordered = [...nodes].sort((a, b) => getNodeRadius(a.nodeType) - getNodeRadius(b.nodeType));
+  const ordered = [...nodes]
+    .filter((n) => (isInteractiveNode ? isInteractiveNode(n) : true))
+    .sort((a, b) => getNodeRadius(a.nodeType) - getNodeRadius(b.nodeType));
 
   for (const node of ordered) {
     const r = Math.max(getNodeRadius(node.nodeType) + 6, minWorldHit);

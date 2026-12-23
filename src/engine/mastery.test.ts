@@ -74,3 +74,84 @@ test('getMasteryColor retorna cinza para não estudado, azul para aprendizagem e
   assert.equal(getMasteryColor(95, 'mastered'), '#22C55E');
   assert.notEqual(getMasteryColor(20, 'critical'), getMasteryColor(70, 'unstable'));
 });
+
+test('propagação bottom-up: lua influencia planeta, planeta influencia sistema e ignora outra galáxia', () => {
+  const sys: KnowledgeNode = { ...makeNode('sys', null, 'IA'), nodeType: 'system', galaxyId: 'g1' };
+  const planet: KnowledgeNode = { ...makeNode('planet', 'sys', 'Redes Neurais'), nodeType: 'planet', galaxyId: 'g1' };
+  const moonGood: KnowledgeNode = { ...makeNode('moon_ok', 'planet', 'Ativação'), nodeType: 'moon', galaxyId: 'g1' };
+  const moonBad: KnowledgeNode = { ...makeNode('moon_bad', 'planet', 'Backprop'), nodeType: 'moon', galaxyId: 'g1' };
+  const otherGalaxyChild: KnowledgeNode = {
+    ...makeNode('other_g', 'planet', 'Outro Domínio'),
+    nodeType: 'moon',
+    galaxyId: 'g2',
+  };
+
+  const questions: Question[] = [
+    { id: 'qp', nodeId: 'planet', questionText: '?', answerText: '!', questionType: 'open', difficulty: 2, createdAt: BASE_TIME.toISOString() },
+    { id: 'qm1', nodeId: 'moon_ok', questionText: '?', answerText: '!', questionType: 'open', difficulty: 2, createdAt: BASE_TIME.toISOString() },
+    { id: 'qm2', nodeId: 'moon_bad', questionText: '?', answerText: '!', questionType: 'open', difficulty: 2, createdAt: BASE_TIME.toISOString() },
+    { id: 'qog', nodeId: 'other_g', questionText: '?', answerText: '!', questionType: 'open', difficulty: 2, createdAt: BASE_TIME.toISOString() },
+  ];
+
+  const history: ReviewHistoryItem[] = [];
+  const states: Record<string, LearningState> = {};
+
+  for (let i = 0; i < 4; i++) {
+    const t = new Date(BASE_TIME.getTime() - (8 - i * 2) * 86400_000);
+    // Planeta direto: 4x Fácil (~100%)
+    states.qp = scheduleReview(states.qp, 'qp', 4, t);
+    history.push({ id: `p_${i}`, questionId: 'qp', nodeId: 'planet', rating: 4, wasCorrect: true, responseTimeMs: 2000, reviewedAt: t.toISOString() });
+    // Lua boa: 4x Fácil (~100%)
+    states.qm1 = scheduleReview(states.qm1, 'qm1', 4, t);
+    history.push({ id: `m1_${i}`, questionId: 'qm1', nodeId: 'moon_ok', rating: 4, wasCorrect: true, responseTimeMs: 2000, reviewedAt: t.toISOString() });
+    // Lua ruim: 4x Novamente (~0%)
+    states.qm2 = scheduleReview(states.qm2, 'qm2', 1, t);
+    history.push({ id: `m2_${i}`, questionId: 'qm2', nodeId: 'moon_bad', rating: 1, wasCorrect: false, responseTimeMs: 4000, reviewedAt: t.toISOString() });
+    // Nó em OUTRA galáxia com 4x Novamente (não pode influenciar planeta de g1!)
+    states.qog = scheduleReview(states.qog, 'qog', 1, t);
+    history.push({ id: `og_${i}`, questionId: 'qog', nodeId: 'other_g', rating: 1, wasCorrect: false, responseTimeMs: 4000, reviewedAt: t.toISOString() });
+  }
+
+  const masteries = computeAllNodeMasteries(
+    [sys, planet, moonGood, moonBad, otherGalaxyChild],
+    questions,
+    history,
+    states,
+    BASE_TIME
+  );
+
+  // Luas: média = (100 + 0) / 2 = 50% (outro_g em g2 é ignorado!)
+  assert.equal(masteries.planet.directScore, 100);
+  assert.equal(masteries.planet.childrenScore, 50);
+  assert.equal(masteries.planet.score, 75); // 50% própria (100) + 50% filhos diretos (50)
+  assert.equal(masteries.planet.status, 'unstable'); // nunca vira crítico por causa do filho
+  assert.equal(masteries.planet.criticalChildCount, 1); // apenas moon_bad (g2 ignorado)
+
+  // Sistema solar sem revisões próprias herda diretamente a nota já composta do planeta filho (75%)
+  assert.equal(masteries.sys.directScore, null);
+  assert.equal(masteries.sys.childrenScore, 75);
+  assert.equal(masteries.sys.score, 75);
+  assert.equal(masteries.sys.attentionAlert, true);
+
+  // Detalhamento individual de influência no planeta: própria (50%) + 2 luas da mesma galáxia (25% cada)
+  const planetInfluences = masteries.planet.influences ?? [];
+  assert.equal(planetInfluences.length, 3); // g2 é ignorado
+  const selfInf = planetInfluences.find((i) => i.isSelf);
+  const okInf = planetInfluences.find((i) => i.nodeId === 'moon_ok');
+  const badInf = planetInfluences.find((i) => i.nodeId === 'moon_bad');
+  assert.equal(selfInf?.weightPct, 50);
+  assert.equal(selfInf?.contribution, 50);
+  assert.equal(okInf?.weightPct, 25);
+  assert.equal(okInf?.contribution, 25);
+  assert.equal(badInf?.weightPct, 25);
+  assert.equal(badInf?.contribution, 0);
+
+  // No sistema solar sem revisões próprias, o planeta filho responde por 100% da nota (75 pts)
+  const sysInfluences = masteries.sys.influences ?? [];
+  assert.equal(sysInfluences.length, 1);
+  assert.equal(sysInfluences[0].nodeId, 'planet');
+  assert.equal(sysInfluences[0].weightPct, 100);
+  assert.equal(sysInfluences[0].contribution, 75);
+});
+
+

@@ -12,12 +12,21 @@ import type {
 import {
   blobToDataUrl,
   dataUrlToBlob,
+  extractQuestionIdFromOwner,
+  isQuestionAttachmentOwner,
+  makeQuestionAttachmentOwner,
   stripNoteAttachmentPayloads,
+  stripQuestionImagePayloads,
   type AttachmentRecord,
   type StorageHealthInfo,
 } from './dbUtils';
 import { loadUniverse as loadLegacyLocalStorage } from './storage';
 import { isNativeDesktop, saveDesktopBackup } from './desktopBridge';
+import {
+  DEFAULT_APPEARANCE,
+  sanitizeAppearanceSettings,
+  type AppearanceSettings,
+} from './appearance';
 
 const DB_NAME = 'nexus_universe_db';
 const DB_VERSION = 1;
@@ -181,12 +190,12 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
     return null;
   }
 
-  // Agrupa anexos binários por nodeId usando Blob URLs (zero cópia base64 em RAM)
+  // Separa anexos de notas (nodeId) e imagens de perguntas (q:<questionId>) usando Blob URLs
   const attachmentsByNode = new Map<string, NoteAttachment[]>();
+  const imagesByQuestion = new Map<string, NoteAttachment[]>();
   for (const rec of attachmentRecords) {
     const objectUrl = registerAttachmentObjectUrl(rec.id, rec.blob);
-    const list = attachmentsByNode.get(rec.nodeId) ?? [];
-    list.push({
+    const hydrated: NoteAttachment = {
       id: rec.id,
       name: rec.name,
       mimeType: rec.mimeType,
@@ -194,9 +203,27 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
       kind: rec.kind,
       addedAt: rec.addedAt,
       dataUrl: objectUrl,
-    });
-    attachmentsByNode.set(rec.nodeId, list);
+    };
+    if (isQuestionAttachmentOwner(rec.nodeId)) {
+      const qId = extractQuestionIdFromOwner(rec.nodeId);
+      const qList = imagesByQuestion.get(qId) ?? [];
+      qList.push(hydrated);
+      imagesByQuestion.set(qId, qList);
+    } else {
+      const list = attachmentsByNode.get(rec.nodeId) ?? [];
+      list.push(hydrated);
+      attachmentsByNode.set(rec.nodeId, list);
+    }
   }
+
+  const hydratedQuestions: Question[] = questions.map((q) => {
+    const qImgs = imagesByQuestion.get(q.id);
+    if (!qImgs && (!q.images || q.images.length === 0)) return q;
+    return {
+      ...q,
+      images: qImgs ?? [],
+    };
+  });
 
   const notes: Record<string, NoteEntry> = {};
   for (const n of noteList) {
@@ -231,7 +258,7 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
     nodes,
     connections,
     notes,
-    questions,
+    questions: hydratedQuestions,
     reviewHistory,
     learningStates,
   };
@@ -293,7 +320,24 @@ export async function replaceUniverseInDb(data: UniverseData): Promise<void> {
     }
   }
 
-  for (const q of data.questions) tx.objectStore(STORES.questions).put(q);
+  for (const q of data.questions) {
+    tx.objectStore(STORES.questions).put(stripQuestionImagePayloads(q));
+    for (const img of q.images ?? []) {
+      if (img.dataUrl && img.dataUrl.startsWith('data:')) {
+        const blob = dataUrlToBlob(img.dataUrl, img.mimeType);
+        tx.objectStore(STORES.attachments).put({
+          id: img.id,
+          nodeId: makeQuestionAttachmentOwner(q.id),
+          name: img.name,
+          mimeType: img.mimeType,
+          sizeBytes: img.sizeBytes || blob.size,
+          kind: 'image',
+          addedAt: img.addedAt,
+          blob,
+        } satisfies AttachmentRecord);
+      }
+    }
+  }
   for (const h of data.reviewHistory) tx.objectStore(STORES.reviewHistory).put(h);
   for (const st of Object.values(data.learningStates)) {
     tx.objectStore(STORES.learningStates).put(st);
@@ -445,16 +489,23 @@ export async function dbDeleteAttachment(attachmentId: string): Promise<void> {
 export async function dbPutQuestion(question: Question): Promise<void> {
   const db = await openNexusDb();
   const tx = db.transaction([STORES.questions, STORES.meta], 'readwrite');
-  tx.objectStore(STORES.questions).put(question);
+  tx.objectStore(STORES.questions).put(stripQuestionImagePayloads(question));
   await stampLastSaved(tx);
   await txDone(tx);
 }
 
-export async function dbDeleteQuestion(questionId: string): Promise<void> {
+export async function dbDeleteQuestion(questionId: string, removedImageIds: string[] = []): Promise<void> {
   const db = await openNexusDb();
-  const tx = db.transaction([STORES.questions, STORES.learningStates, STORES.meta], 'readwrite');
+  const tx = db.transaction(
+    [STORES.questions, STORES.learningStates, STORES.attachments, STORES.meta],
+    'readwrite'
+  );
   tx.objectStore(STORES.questions).delete(questionId);
   tx.objectStore(STORES.learningStates).delete(questionId);
+  for (const imgId of removedImageIds) {
+    tx.objectStore(STORES.attachments).delete(imgId);
+    revokeAttachmentUrl(imgId);
+  }
   await stampLastSaved(tx);
   await txDone(tx);
 }
@@ -479,11 +530,11 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
   const tx = db.transaction([STORES.attachments], 'readonly');
   const records = await requestToPromise<AttachmentRecord[]>(tx.objectStore(STORES.attachments).getAll());
   const byNode = new Map<string, NoteAttachment[]>();
+  const byQuestion = new Map<string, NoteAttachment[]>();
 
   for (const rec of records) {
     const dataUrl = await blobToDataUrl(rec.blob);
-    const list = byNode.get(rec.nodeId) ?? [];
-    list.push({
+    const attachment: NoteAttachment = {
       id: rec.id,
       name: rec.name,
       mimeType: rec.mimeType,
@@ -491,8 +542,17 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
       kind: rec.kind,
       addedAt: rec.addedAt,
       dataUrl,
-    });
-    byNode.set(rec.nodeId, list);
+    };
+    if (isQuestionAttachmentOwner(rec.nodeId)) {
+      const qId = extractQuestionIdFromOwner(rec.nodeId);
+      const qList = byQuestion.get(qId) ?? [];
+      qList.push(attachment);
+      byQuestion.set(qId, qList);
+    } else {
+      const list = byNode.get(rec.nodeId) ?? [];
+      list.push(attachment);
+      byNode.set(rec.nodeId, list);
+    }
   }
 
   const notes: Record<string, NoteEntry> = {};
@@ -503,10 +563,17 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
     };
   }
 
+  const questions: Question[] = current.questions.map((q) => {
+    const qImgs = byQuestion.get(q.id);
+    if (!qImgs) return q;
+    return { ...q, images: qImgs };
+  });
+
   return {
     ...current,
     version: 2,
     notes,
+    questions,
   };
 }
 
@@ -606,3 +673,73 @@ export async function saveUniverseToComputerFile(data: UniverseData): Promise<'s
   URL.revokeObjectURL(url);
   return 'downloaded';
 }
+
+// === Personalização e plano de fundo local (IndexedDB sem limite de 5 MB) ===
+
+const APPEARANCE_META_KEY = 'appearance';
+const BG_BLOB_META_KEY = 'appearance_bg_blob';
+let activeBgObjectUrl: string | null = null;
+
+function revokeBgObjectUrl(): void {
+  if (activeBgObjectUrl) {
+    URL.revokeObjectURL(activeBgObjectUrl);
+    activeBgObjectUrl = null;
+  }
+}
+
+export async function dbLoadAppearance(): Promise<AppearanceSettings> {
+  if (!isIndexedDbAvailable()) return { ...DEFAULT_APPEARANCE };
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.meta], 'readonly');
+  const [settingsRec, bgRec] = await Promise.all([
+    requestToPromise<{ key: string; value: unknown } | undefined>(
+      tx.objectStore(STORES.meta).get(APPEARANCE_META_KEY)
+    ),
+    requestToPromise<{ key: string; blob?: Blob; name?: string } | undefined>(
+      tx.objectStore(STORES.meta).get(BG_BLOB_META_KEY)
+    ),
+  ]);
+
+  const sanitized = sanitizeAppearanceSettings(settingsRec?.value);
+  revokeBgObjectUrl();
+  if (bgRec?.blob instanceof Blob) {
+    activeBgObjectUrl = URL.createObjectURL(bgRec.blob);
+    sanitized.bgImageUrl = activeBgObjectUrl;
+    sanitized.bgImageName = bgRec.name ?? sanitized.bgImageName ?? 'imagem-de-fundo';
+  } else {
+    sanitized.bgImageUrl = null;
+  }
+  return sanitized;
+}
+
+export async function dbSaveAppearanceSettings(settings: AppearanceSettings): Promise<void> {
+  if (!isIndexedDbAvailable()) return;
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.meta], 'readwrite');
+  const toStore = {
+    ...settings,
+    bgImageUrl: null, // URL de objeto é efêmera; o Blob fica salvo em BG_BLOB_META_KEY
+  };
+  tx.objectStore(STORES.meta).put({ key: APPEARANCE_META_KEY, value: toStore });
+  await txDone(tx);
+}
+
+export async function dbSaveBackgroundImage(blob: Blob, name: string): Promise<string> {
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.meta], 'readwrite');
+  tx.objectStore(STORES.meta).put({ key: BG_BLOB_META_KEY, blob, name });
+  await txDone(tx);
+  revokeBgObjectUrl();
+  activeBgObjectUrl = URL.createObjectURL(blob);
+  return activeBgObjectUrl;
+}
+
+export async function dbClearBackgroundImage(): Promise<void> {
+  if (!isIndexedDbAvailable()) return;
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.meta], 'readwrite');
+  tx.objectStore(STORES.meta).delete(BG_BLOB_META_KEY);
+  await txDone(tx);
+  revokeBgObjectUrl();
+}
+
