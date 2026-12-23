@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import {
+  BoxSelect,
   ChevronDown,
   ChevronRight,
   Compass,
+  Film,
   Layers,
   Link2,
   Maximize2,
   Minus,
   Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -18,6 +21,7 @@ import type {
   MasteryStatus,
   NodeMastery,
 } from '../types/nexus';
+import type { CinematicFilterSettings } from '../engine/appearance';
 import { MASTERY_META, type GalaxyMasterySummary } from '../engine/mastery';
 import { getActiveZoomLayer, ZOOM_LAYER_PRESETS } from '../engine/semanticZoom';
 
@@ -31,7 +35,10 @@ interface UniverseHudProps {
   statusFilter: MasteryStatus | 'all';
   connectMode: boolean;
   connectSourceId: string | null;
+  multiSelectMode: boolean;
+  multiSelectedCount: number;
   semanticZoom: boolean;
+  cinematic: CinematicFilterSettings;
   zoom: number;
   overallScore: number;
   totalDueCount: number;
@@ -40,13 +47,53 @@ interface UniverseHudProps {
   onCreateGalaxy: () => void;
   onStatusFilterChange: (filter: MasteryStatus | 'all') => void;
   onToggleConnectMode: () => void;
+  onToggleMultiSelectMode: () => void;
+  onClearMultiSelection: () => void;
   onToggleSemanticZoom: () => void;
+  onUpdateCinematic: (patch: Partial<CinematicFilterSettings>) => void;
   onJumpToZoom: (zoom: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFitAll: () => void;
   onStartReview: () => void;
 }
+
+const CINEMATIC_FILTER_OPTIONS: Array<{
+  key: Exclude<keyof CinematicFilterSettings, 'enabled'>;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'hideNodeNames',
+    label: 'Nomes dos astros',
+    description: 'Ocultar títulos de sistemas, planetas, estrelas e luas',
+  },
+  {
+    key: 'hidePercentages',
+    label: 'Porcentagens',
+    description: 'Ocultar taxas de domínio nos astros e galáxias',
+  },
+  {
+    key: 'hideLineNames',
+    label: 'Nomes nas linhas',
+    description: 'Ocultar rótulos das conexões entre astros',
+  },
+  {
+    key: 'hideGalaxyNames',
+    label: 'Nomes das galáxias',
+    description: 'Ocultar títulos e contadores das galáxias',
+  },
+  {
+    key: 'hideBadges',
+    label: 'Emblemas e alertas',
+    description: 'Ocultar contadores +N ocultos e alertas ▲',
+  },
+  {
+    key: 'hideHud',
+    label: 'Tela limpa (ocultar painéis)',
+    description: 'Esconder busca, filtros, barra superior e placar',
+  },
+];
 
 const FILTER_OPTIONS: Array<{ id: MasteryStatus | 'all'; label: string; color?: string }> = [
   { id: 'all', label: 'Todos' },
@@ -67,7 +114,10 @@ export function UniverseHud({
   statusFilter,
   connectMode,
   connectSourceId,
+  multiSelectMode,
+  multiSelectedCount,
   semanticZoom,
+  cinematic,
   zoom,
   overallScore,
   totalDueCount,
@@ -76,7 +126,10 @@ export function UniverseHud({
   onCreateGalaxy,
   onStatusFilterChange,
   onToggleConnectMode,
+  onToggleMultiSelectMode,
+  onClearMultiSelection,
   onToggleSemanticZoom,
+  onUpdateCinematic,
   onJumpToZoom,
   onZoomIn,
   onZoomOut,
@@ -86,6 +139,10 @@ export function UniverseHud({
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [galaxiesOpen, setGalaxiesOpen] = useState(false);
+  const [cinematicMenuOpen, setCinematicMenuOpen] = useState(false);
+
+  const isCleanHud = cinematic.enabled && cinematic.hideHud && !selectedNodeId;
+  const activeFilterCount = CINEMATIC_FILTER_OPTIONS.filter((opt) => cinematic[opt.key]).length;
 
   const normalized = query.trim().toLowerCase();
   const matches = normalized
@@ -106,8 +163,14 @@ export function UniverseHud({
   return (
     <>
       {/* Busca e explorador de galáxias (topo esquerdo) */}
-      <div className="pointer-events-none fixed top-[72px] left-4 z-20 flex w-[calc(100%-2rem)] max-w-xs flex-col gap-2">
-        <div className="pointer-events-auto relative z-30">
+      <div
+        className={`pointer-events-none fixed left-4 z-20 flex w-[calc(100%-2rem)] max-w-xs flex-col gap-2 ${
+          isCleanHud ? 'top-4' : 'top-[72px]'
+        }`}
+      >
+        {!isCleanHud && (
+          <>
+            <div className="pointer-events-auto relative z-30">
           <div className="flex items-center gap-2 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/92 px-3 py-2 backdrop-blur-sm">
             <Search className="h-4 w-4 shrink-0 text-[#64748B]" aria-hidden="true" />
             <input
@@ -262,6 +325,8 @@ export function UniverseHud({
             </div>
           )}
         </div>
+          </>
+        )}
 
         {/* Banner discreto enquanto o modo conectar está ativo */}
         {connectMode && (
@@ -278,10 +343,37 @@ export function UniverseHud({
             </button>
           </div>
         )}
+
+        {/* Banner discreto enquanto o modo de seleção múltipla está ativo */}
+        {multiSelectMode && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-sky-400/50 bg-[var(--nexus-panel)]/95 px-3 py-2 text-xs text-sky-100 backdrop-blur-sm">
+            <span>
+              {multiSelectedCount > 0
+                ? `${multiSelectedCount} ${multiSelectedCount === 1 ? 'astro selecionado' : 'astros selecionados'} — arraste qualquer um deles para mover juntos.`
+                : 'Seleção múltipla: clique nos astros ou arraste no vazio para selecionar.'}
+            </span>
+            {multiSelectedCount > 0 && (
+              <button
+                type="button"
+                onClick={onClearMultiSelection}
+                className="font-semibold text-slate-300 hover:text-white hover:underline"
+              >
+                Limpar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleMultiSelectMode}
+              className="font-semibold text-sky-400 hover:underline"
+            >
+              Sair
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Resumo compacto no topo direito (oculto quando painel lateral está aberto) */}
-      {!selectedNodeId && (
+      {/* Resumo compacto no topo direito (oculto quando painel lateral está aberto ou tela limpa ativa) */}
+      {!selectedNodeId && !isCleanHud && (
         <div className="fixed top-[72px] right-4 z-20 hidden items-center gap-3 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/90 px-3.5 py-2 text-xs backdrop-blur-sm sm:flex">
           <div className="text-[#94A3B8]">
             Domínio geral:{' '}
@@ -307,33 +399,151 @@ export function UniverseHud({
       )}
 
       {/* Filtros / Legenda de domínio (rodapé esquerdo) */}
-      <div className="fixed bottom-4 left-4 z-20 hidden max-w-[calc(100vw-25rem)] items-center gap-1 overflow-x-auto rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/90 p-1 backdrop-blur-sm lg:flex">
-        {FILTER_OPTIONS.map((opt) => {
-          const active = statusFilter === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onStatusFilterChange(opt.id)}
-              className={`rounded-md px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
-                active
-                  ? 'bg-[var(--nexus-elevated)] text-[#E6EDF7]'
-                  : 'text-[#94A3B8] hover:text-[#E6EDF7]'
-              }`}
-              style={active && opt.color ? { color: opt.color } : undefined}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
+      {!isCleanHud && (
+        <div className="fixed bottom-4 left-4 z-20 hidden max-w-[calc(100vw-34rem)] items-center gap-1 overflow-x-auto rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/90 p-1 backdrop-blur-sm lg:flex">
+          {FILTER_OPTIONS.map((opt) => {
+            const active = statusFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onStatusFilterChange(opt.id)}
+                className={`rounded-md px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[var(--nexus-elevated)] text-[#E6EDF7]'
+                    : 'text-[#94A3B8] hover:text-[#E6EDF7]'
+                }`}
+                style={active && opt.color ? { color: opt.color } : undefined}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {/* Controles de navegação espacial, camadas por zoom e conexão (rodapé direito) */}
+      {/* Controles de navegação espacial, modo cinemático e conexão (rodapé direito) */}
       <div
         className={`fixed bottom-4 z-20 flex flex-col items-end gap-1.5 transition-all ${
           selectedNodeId ? 'right-4 sm:right-[456px]' : 'right-4'
         }`}
       >
+        {cinematicMenuOpen && (
+          <div
+            role="dialog"
+            aria-label="Filtros do modo cinemático"
+            className="mb-1 w-[min(92vw,320px)] rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/96 p-3.5 shadow-2xl backdrop-blur-md"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Film className="h-4 w-4 text-[var(--nexus-accent)]" />
+                  <h3 className="text-xs font-semibold text-[#E6EDF7]">Modo cinemático</h3>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                  Escolha o que ocultar nos modos Por zoom e Todos visíveis.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCinematicMenuOpen(false)}
+                aria-label="Fechar filtros do modo cinemático"
+                className="rounded-md p-1 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)]/80 px-2.5 py-2">
+              <span className="text-xs font-medium text-[#E6EDF7]">
+                Visualização cinemática
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={cinematic.enabled}
+                onClick={() => onUpdateCinematic({ enabled: !cinematic.enabled })}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  cinematic.enabled
+                    ? 'bg-[var(--nexus-accent)] text-[#07090E]'
+                    : 'bg-[var(--nexus-elevated)] text-[#94A3B8] hover:text-[#E6EDF7]'
+                }`}
+              >
+                {cinematic.enabled ? 'Ativo' : 'Inativo'}
+              </button>
+            </div>
+
+            <div className="mt-2.5 space-y-1">
+              {CINEMATIC_FILTER_OPTIONS.map((opt) => {
+                const checked = cinematic[opt.key];
+                return (
+                  <label
+                    key={opt.key}
+                    className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--nexus-surface)]/75"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const nextChecked = e.target.checked;
+                        onUpdateCinematic({
+                          ...(nextChecked && !cinematic.enabled ? { enabled: true } : {}),
+                          [opt.key]: nextChecked,
+                        });
+                      }}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--nexus-accent)]"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-[#E6EDF7]">
+                        {opt.label}
+                      </span>
+                      <span className="block text-[10.5px] leading-snug text-[#94A3B8]">
+                        {opt.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--nexus-border)] pt-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateCinematic({
+                    enabled: true,
+                    hideNodeNames: true,
+                    hidePercentages: true,
+                    hideLineNames: true,
+                    hideGalaxyNames: true,
+                    hideBadges: true,
+                    hideHud: false,
+                  })
+                }
+                className="flex-1 rounded-md border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1.5 text-[11px] font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+              >
+                Ocultar rótulos
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateCinematic({
+                    enabled: true,
+                    hideNodeNames: true,
+                    hidePercentages: true,
+                    hideLineNames: true,
+                    hideGalaxyNames: true,
+                    hideBadges: true,
+                    hideHud: true,
+                  })
+                }
+                className="flex-1 rounded-md border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1.5 text-[11px] font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+              >
+                Tela limpa total
+              </button>
+            </div>
+          </div>
+        )}
         {semanticZoom && (
           <div
             role="group"
@@ -365,6 +575,47 @@ export function UniverseHud({
         )}
 
         <div className="flex items-center gap-1.5">
+          <div className="flex items-center rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/92 backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={() => onUpdateCinematic({ enabled: !cinematic.enabled })}
+              aria-pressed={cinematic.enabled}
+              aria-label="Alternar modo cinemático"
+              title={
+                cinematic.enabled
+                  ? `Modo cinemático ativo (${activeFilterCount} ${
+                      activeFilterCount === 1 ? 'detalhe filtrado' : 'detalhes filtrados'
+                    })`
+                  : 'Ativar modo cinemático: observar o universo sem nomes e porcentagens'
+              }
+              className={`inline-flex h-9 items-center gap-1.5 rounded-l-lg px-2.5 text-xs font-medium transition-colors ${
+                cinematic.enabled
+                  ? 'bg-[var(--nexus-accent)]/15 text-[#E6EDF7]'
+                  : 'text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]'
+              }`}
+            >
+              <Film
+                className="h-3.5 w-3.5"
+                style={cinematic.enabled ? { color: 'var(--nexus-accent)' } : undefined}
+              />
+              <span className="hidden sm:inline">Cinemático</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCinematicMenuOpen((v) => !v)}
+              aria-expanded={cinematicMenuOpen}
+              aria-label="Filtrar detalhes do modo cinemático"
+              title="Escolher detalhes para filtrar no modo cinemático"
+              className={`flex h-9 w-8 items-center justify-center rounded-r-lg border-l border-[var(--nexus-border)] transition-colors ${
+                cinematicMenuOpen || cinematic.enabled
+                  ? 'text-[var(--nexus-accent)] hover:bg-[var(--nexus-elevated)]'
+                  : 'text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onToggleSemanticZoom}
@@ -399,6 +650,33 @@ export function UniverseHud({
           >
             <Link2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Conectar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMultiSelectMode}
+            aria-pressed={multiSelectMode}
+            aria-label="Ativar modo de seleção múltipla"
+            title="Seleção múltipla (clique nos astros ou arraste no vazio para mover vários juntos)"
+            className={`inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-medium backdrop-blur-sm transition-colors ${
+              multiSelectMode || multiSelectedCount > 0
+                ? 'border-[var(--nexus-accent)]/70 bg-[var(--nexus-accent)]/20 text-[#E6EDF7]'
+                : 'border-[var(--nexus-border)] bg-[var(--nexus-panel)]/92 text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]'
+            }`}
+          >
+            <BoxSelect
+              className="h-3.5 w-3.5 shrink-0"
+              style={
+                multiSelectMode || multiSelectedCount > 0
+                  ? { color: 'var(--nexus-accent)' }
+                  : undefined
+              }
+            />
+            {multiSelectedCount > 0 && (
+              <span className="font-mono text-[11px] font-semibold tabular-nums">
+                {multiSelectedCount}
+              </span>
+            )}
           </button>
 
           <div className="flex items-center rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/92 backdrop-blur-sm">

@@ -15,6 +15,8 @@ import {
   ACCENT_SWATCHES,
   BUILTIN_BACKGROUNDS,
   deriveThemePalette,
+  MAX_STAR_DENSITY,
+  MIN_STAR_DENSITY,
   normalizeHex,
   resolveEffectiveBackgroundUrl,
   THEME_PRESETS,
@@ -40,14 +42,14 @@ interface SettingsScreenProps {
   onOpenUniverse: () => void;
 }
 
-const PREVIEW_STARS = Array.from({ length: 48 }, (_, i) => {
+const PREVIEW_STARS = Array.from({ length: 180 }, (_, i) => {
   const s1 = ((i * 73 + 17) % 100) / 100;
   const s2 = ((i * 41 + 29) % 100) / 100;
   return {
-    left: `${(s1 * 96 + 2).toFixed(1)}%`,
-    top: `${(s2 * 92 + 4).toFixed(1)}%`,
-    size: i % 5 === 0 ? 2.5 : i % 3 === 0 ? 1.8 : 1.2,
-    opacity: 0.25 + (i % 6) * 0.1,
+    left: `${(s1 * 97 + 1.5).toFixed(1)}%`,
+    top: `${(s2 * 94 + 3).toFixed(1)}%`,
+    size: i % 11 === 0 ? 2.4 : i % 4 === 0 ? 1.7 : 1.1,
+    opacity: 0.28 + (i % 7) * 0.095,
   };
 });
 
@@ -174,7 +176,10 @@ export function SettingsScreen({
           {/* Estrelas simuladas conforme densidade */}
           {appearance.showStars && (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              {PREVIEW_STARS.slice(0, Math.max(8, Math.round((appearance.starDensity / 400) * PREVIEW_STARS.length))).map(
+              {PREVIEW_STARS.slice(
+                0,
+                Math.max(12, Math.round((appearance.starDensity / MAX_STAR_DENSITY) * PREVIEW_STARS.length))
+              ).map(
                 (star, i) => (
                   <span
                     key={i}
@@ -816,9 +821,9 @@ export function SettingsScreen({
                 <input
                   id="star-density"
                   type="range"
-                  min={40}
-                  max={400}
-                  step={20}
+                  min={MIN_STAR_DENSITY}
+                  max={MAX_STAR_DENSITY}
+                  step={50}
                   disabled={!appearance.showStars}
                   value={appearance.starDensity}
                   onChange={(e) => onChangeAppearance({ starDensity: Number(e.target.value) })}

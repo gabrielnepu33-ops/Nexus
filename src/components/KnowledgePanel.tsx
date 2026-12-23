@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Crosshair,
   ExternalLink,
   FileText,
+  GitBranch,
   ImagePlus,
   Link2,
+  Network,
   Paperclip,
   Play,
   Plus,
@@ -43,6 +45,7 @@ import {
   resolveNodeSkinId,
 } from '../engine/nodeSkins';
 import { SkinPreviewCanvas } from './SkinPreviewCanvas';
+import { getRelatedReviewNodeIds, type NodeReviewScope } from '../engine/reviewQueue';
 
 interface KnowledgePanelProps {
   node: KnowledgeNode;
@@ -52,6 +55,7 @@ interface KnowledgePanelProps {
   mastery: NodeMastery;
   note: NoteEntry | undefined;
   questions: Question[];
+  allQuestions: Question[];
   reviewHistory: ReviewHistoryItem[];
   learningStates: Record<string, LearningState>;
   activeTab: PanelTab;
@@ -63,6 +67,10 @@ interface KnowledgePanelProps {
   onDeleteNode: (nodeId: string) => void;
   onAddSubtopic: (galaxyId: string, parentId: string) => void;
   onAddConnection: (sourceId: string, targetId: string, type: ConnectionType, label?: string) => void;
+  onUpdateConnection: (
+    connectionId: string,
+    patch: { label?: string; connectionType?: ConnectionType }
+  ) => void;
   onDeleteConnection: (connectionId: string) => void;
   onSaveNote: (nodeId: string, note: NoteEntry) => void;
   onAddAttachmentBlob?: (nodeId: string, file: File, kind: 'image' | 'file') => void;
@@ -75,7 +83,7 @@ interface KnowledgePanelProps {
     removedImageIds?: string[]
   ) => void;
   onDeleteQuestion: (questionId: string) => void;
-  onStartReviewNode: (nodeId: string) => void;
+  onStartReviewNode: (nodeId: string, scope?: NodeReviewScope) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -156,6 +164,9 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const [connTargetId, setConnTargetId] = useState('');
   const [connType, setConnType] = useState<ConnectionType>('related');
   const [connLabel, setConnLabel] = useState('');
+  const [editingConnId, setEditingConnId] = useState<string | null>(null);
+  const [editingConnLabel, setEditingConnLabel] = useState('');
+  const [editingConnType, setEditingConnType] = useState<ConnectionType>('related');
 
   // Estado de notas
   const [noteDraft, setNoteDraft] = useState(note?.content ?? '');
@@ -197,6 +208,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     setNoteSavedStamp(null);
     setShowQuestionForm(false);
     setEditingQuestionId(null);
+    setEditingConnId(null);
     setQError('');
     setQExistingImages([]);
     setQRemovedImageIds([]);
@@ -227,6 +239,23 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const childNodes = allNodes.filter((n) => n.parentId === node.id);
   const parentNode = node.parentId ? allNodes.find((n) => n.id === node.parentId) : null;
   const availableConnTargets = allNodes.filter((n) => n.id !== node.id);
+
+  const directNodeIds = useMemo(
+    () => getRelatedReviewNodeIds(node.id, 'direct', allNodes, connections),
+    [node.id, allNodes, connections]
+  );
+  const indirectNodeIds = useMemo(
+    () => getRelatedReviewNodeIds(node.id, 'indirect', allNodes, connections),
+    [node.id, allNodes, connections]
+  );
+  const directQuestionCount = useMemo(() => {
+    const idSet = new Set(directNodeIds);
+    return props.allQuestions.filter((q) => idSet.has(q.nodeId)).length;
+  }, [directNodeIds, props.allQuestions]);
+  const indirectQuestionCount = useMemo(() => {
+    const idSet = new Set(indirectNodeIds);
+    return props.allQuestions.filter((q) => idSet.has(q.nodeId)).length;
+  }, [indirectNodeIds, props.allQuestions]);
 
   const commitOverviewPatch = () => {
     const trimmedName = nameDraft.trim();
@@ -609,20 +638,54 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         {activeTab === 'overview' && (
           <div className="space-y-5">
             {/* Ações diretas */}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => props.onStartReviewNode(node.id)}
-                disabled={questions.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Play className="h-3.5 w-3.5" />
-                Revisar tópico
-              </button>
+            <div className="space-y-2 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)]/45 p-2">
+              <div className="grid grid-cols-[1.08fr_0.96fr_1.04fr] gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => props.onStartReviewNode(node.id, 'self')}
+                  disabled={questions.length === 0}
+                  title={`Revisar apenas "${node.name}" (${questions.length} ${questions.length === 1 ? 'pergunta' : 'perguntas'})`}
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-sky-400 px-2 py-2 text-[11.5px] font-semibold whitespace-nowrap text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Play className="h-3.5 w-3.5 shrink-0" />
+                  <span>Revisar tópico</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => props.onStartReviewNode(node.id, 'direct')}
+                  disabled={directNodeIds.length <= 1 || directQuestionCount === 0}
+                  aria-label={`Revisar tópico e conexões diretas na mesma galáxia (${directNodeIds.length} astros, ${directQuestionCount} perguntas)`}
+                  title={`Revisar "${node.name}" + ${Math.max(0, directNodeIds.length - 1)} ${directNodeIds.length - 1 === 1 ? 'astro ligado na mesma galáxia' : 'astros ligados na mesma galáxia'} (${directQuestionCount} ${directQuestionCount === 1 ? 'pergunta' : 'perguntas'})`}
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-sky-400/45 bg-sky-400/12 px-1.5 py-2 text-[11.5px] font-medium whitespace-nowrap text-sky-200 transition-colors hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>+ Diretos</span>
+                  <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                    ({directQuestionCount})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => props.onStartReviewNode(node.id, 'indirect')}
+                  disabled={indirectNodeIds.length <= 1 || indirectQuestionCount === 0}
+                  aria-label={`Revisar tópico e conexões diretas e entre galáxias (${indirectNodeIds.length} astros, ${indirectQuestionCount} perguntas)`}
+                  title={`Revisar "${node.name}" + conexões entre galáxias e indiretas (${indirectNodeIds.length} astros, ${indirectQuestionCount} ${indirectQuestionCount === 1 ? 'pergunta' : 'perguntas'})`}
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-1.5 py-2 text-[11.5px] font-medium whitespace-nowrap text-[#CBD5E1] transition-colors hover:border-sky-400/45 hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Network className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>+ Indiretos</span>
+                  <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                    ({indirectQuestionCount})
+                  </span>
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => props.onAddSubtopic(node.galaxyId, node.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] transition-colors hover:bg-[var(--nexus-elevated)]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Criar subtópico
@@ -842,7 +905,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
 
               {nodeConnections.length === 0 ? (
                 <p className="text-xs text-[#64748B]">
-                  Nenhuma conexão transversal ainda. Conecte este assunto a outras galáxias ou tópicos.
+                  Nenhuma conexão ainda. Conecte este assunto na mesma galáxia (linha contínua) ou entre galáxias (linha pontilhada).
                 </p>
               ) : (
                 <ul className="space-y-1.5">
@@ -850,30 +913,122 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     const otherId = conn.sourceNodeId === node.id ? conn.targetNodeId : conn.sourceNodeId;
                     const other = allNodes.find((n) => n.id === otherId);
                     if (!other) return null;
+                    const crossGalaxy = other.galaxyId !== node.galaxyId;
+                    const isEditingConn = editingConnId === conn.id;
+
                     return (
                       <li
                         key={conn.id}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-xs"
+                        className="rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-xs"
                       >
-                        <button
-                          type="button"
-                          onClick={() => props.onFocusNode(other.id)}
-                          className="min-w-0 flex-1 text-left text-[#E6EDF7] hover:text-sky-300"
-                        >
-                          <div className="truncate font-medium">{other.name}</div>
-                          <div className="text-[#94A3B8]">
-                            {CONNECTION_TYPE_LABELS[conn.connectionType]}
-                            {conn.label ? ` · ${conn.label}` : ''}
+                        {isEditingConn ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              props.onUpdateConnection(conn.id, {
+                                label: editingConnLabel.trim() || undefined,
+                                connectionType: editingConnType,
+                              });
+                              setEditingConnId(null);
+                            }}
+                            className="space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+                              <span className="truncate font-medium text-[#E6EDF7]">{other.name}</span>
+                              <span>{crossGalaxy ? 'Pontilhada' : 'Contínua'}</span>
+                            </div>
+                            <input
+                              type="text"
+                              value={editingConnLabel}
+                              onChange={(e) => setEditingConnLabel(e.target.value)}
+                              placeholder="Nome da linha (opcional)..."
+                              aria-label={`Nome da conexão com ${other.name}`}
+                              className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <select
+                                aria-label={`Tipo de relação com ${other.name}`}
+                                value={editingConnType}
+                                onChange={(e) => setEditingConnType(e.target.value as ConnectionType)}
+                                className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2 py-1.5 text-xs text-[#E6EDF7]"
+                              >
+                                {Object.entries(CONNECTION_TYPE_LABELS).map(([k, v]) => (
+                                  <option key={k} value={k}>
+                                    {v}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="submit"
+                                aria-label={`Salvar nome da conexão com ${other.name}`}
+                                className="inline-flex items-center gap-1 rounded-md bg-sky-400 px-2.5 py-1.5 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                Salvar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingConnId(null)}
+                                aria-label="Cancelar edição da conexão"
+                                className="rounded-md border border-[var(--nexus-border-strong)] p-1.5 text-[#94A3B8] hover:text-[#E6EDF7]"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => props.onFocusNode(other.id)}
+                              className="min-w-0 flex-1 text-left text-[#E6EDF7] hover:text-sky-300"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className={`inline-block w-3.5 shrink-0 ${
+                                    crossGalaxy
+                                      ? 'border-t-2 border-dashed border-slate-400/80'
+                                      : 'border-t-2 border-solid border-sky-400/90'
+                                  }`}
+                                />
+                                <span className="truncate font-medium">{other.name}</span>
+                              </div>
+                              <div className="mt-0.5 text-[#94A3B8]">
+                                {CONNECTION_TYPE_LABELS[conn.connectionType]}
+                                {conn.label ? ` · ${conn.label}` : ''}
+                                <span className="text-[#64748B]">
+                                  {' · '}
+                                  {crossGalaxy ? 'Entre galáxias' : 'Mesma galáxia'}
+                                </span>
+                              </div>
+                            </button>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingConnId(conn.id);
+                                  setEditingConnLabel(conn.label ?? '');
+                                  setEditingConnType(conn.connectionType);
+                                }}
+                                aria-label={`Nomear ou editar conexão com ${other.name}`}
+                                title="Nomear ou editar linha"
+                                className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-sky-300"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => props.onDeleteConnection(conn.id)}
+                                aria-label={`Remover conexão com ${other.name}`}
+                                title="Remover linha"
+                                className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteConnection(conn.id)}
-                          aria-label={`Remover conexão com ${other.name}`}
-                          className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        )}
                       </li>
                     );
                   })}
@@ -913,7 +1068,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     type="text"
                     value={connLabel}
                     onChange={(e) => setConnLabel(e.target.value)}
-                    placeholder="Motivo da ligação (opcional)"
+                    placeholder="Nome da linha (opcional)"
                     className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
                   />
                   <button

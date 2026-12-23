@@ -397,6 +397,18 @@ export async function dbPutNode(node: KnowledgeNode): Promise<void> {
   await txDone(tx);
 }
 
+export async function dbPutNodes(nodes: KnowledgeNode[]): Promise<void> {
+  if (nodes.length === 0) return;
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.nodes, STORES.meta], 'readwrite');
+  const store = tx.objectStore(STORES.nodes);
+  for (const node of nodes) {
+    store.put(node);
+  }
+  await stampLastSaved(tx);
+  await txDone(tx);
+}
+
 export async function dbDeleteNodeCascade(params: {
   nodeId: string;
   reparentedChildren: KnowledgeNode[];

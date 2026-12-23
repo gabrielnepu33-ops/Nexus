@@ -25,6 +25,25 @@ export type BuiltinBackgroundId =
 
 export type BackgroundFit = 'cover' | 'contain';
 
+export interface CinematicFilterSettings {
+  enabled: boolean;
+  hideNodeNames: boolean;
+  hidePercentages: boolean;
+  hideLineNames: boolean;
+  hideGalaxyNames: boolean;
+  hideBadges: boolean;
+  hideHud: boolean;
+}
+
+export interface ResolvedCanvasDetails {
+  showNodeNames: boolean;
+  showPercentages: boolean;
+  showLineNames: boolean;
+  showGalaxyNames: boolean;
+  showBadges: boolean;
+  hideHud: boolean;
+}
+
 export interface AppearanceSettings {
   themePreset: ThemePresetId | 'custom';
   accentColor: string;
@@ -38,13 +57,14 @@ export interface AppearanceSettings {
   bgImageFit: BackgroundFit;
   bgOverlayOpacity: number; // 0..0.85
   showStars: boolean;
-  starDensity: number; // 40..400
+  starDensity: number; // 100..2000
   showNebulae: boolean;
   showOrbits: boolean;
   connectionOpacity: number; // 0.2..1
   semanticZoom: boolean; // Revela astros menores ao dar zoom-in e oculta ao dar zoom-out
   nodeSkins: NodeSkinSelection;
   scoreFont: ScoreFontId;
+  cinematic: CinematicFilterSettings;
 }
 
 export interface ThemePreset {
@@ -274,6 +294,20 @@ export const BUILTIN_BACKGROUNDS: BuiltinBackground[] = [
   },
 ];
 
+export const DEFAULT_CINEMATIC_FILTERS: CinematicFilterSettings = {
+  enabled: false,
+  hideNodeNames: true,
+  hidePercentages: true,
+  hideLineNames: true,
+  hideGalaxyNames: true,
+  hideBadges: true,
+  hideHud: false,
+};
+
+export const MIN_STAR_DENSITY = 100;
+export const MAX_STAR_DENSITY = 2000;
+export const DEFAULT_STAR_DENSITY = 900;
+
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
   themePreset: 'observatory',
   accentColor: '#38BDF8',
@@ -287,13 +321,14 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   bgImageFit: 'cover',
   bgOverlayOpacity: 0.35,
   showStars: true,
-  starDensity: 240,
+  starDensity: DEFAULT_STAR_DENSITY,
   showNebulae: true,
   showOrbits: true,
   connectionOpacity: 0.9,
   semanticZoom: true,
   nodeSkins: { ...DEFAULT_NODE_SKINS },
   scoreFont: DEFAULT_SCORE_FONT,
+  cinematic: { ...DEFAULT_CINEMATIC_FILTERS },
 };
 
 export function normalizeHex(raw: unknown, fallback: string): string {
@@ -390,8 +425,64 @@ function clampNum(value: unknown, min: number, max: number, fallback: number): n
   return Math.max(min, Math.min(max, value));
 }
 
+export function sanitizeCinematicFilters(raw: unknown): CinematicFilterSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_CINEMATIC_FILTERS };
+  const obj = raw as Partial<CinematicFilterSettings>;
+  return {
+    enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_CINEMATIC_FILTERS.enabled,
+    hideNodeNames:
+      typeof obj.hideNodeNames === 'boolean'
+        ? obj.hideNodeNames
+        : DEFAULT_CINEMATIC_FILTERS.hideNodeNames,
+    hidePercentages:
+      typeof obj.hidePercentages === 'boolean'
+        ? obj.hidePercentages
+        : DEFAULT_CINEMATIC_FILTERS.hidePercentages,
+    hideLineNames:
+      typeof obj.hideLineNames === 'boolean'
+        ? obj.hideLineNames
+        : DEFAULT_CINEMATIC_FILTERS.hideLineNames,
+    hideGalaxyNames:
+      typeof obj.hideGalaxyNames === 'boolean'
+        ? obj.hideGalaxyNames
+        : DEFAULT_CINEMATIC_FILTERS.hideGalaxyNames,
+    hideBadges:
+      typeof obj.hideBadges === 'boolean' ? obj.hideBadges : DEFAULT_CINEMATIC_FILTERS.hideBadges,
+    hideHud: typeof obj.hideHud === 'boolean' ? obj.hideHud : DEFAULT_CINEMATIC_FILTERS.hideHud,
+  };
+}
+
+export function resolveCinematicDetails(
+  cinematic?: CinematicFilterSettings | null
+): ResolvedCanvasDetails {
+  if (!cinematic?.enabled) {
+    return {
+      showNodeNames: true,
+      showPercentages: true,
+      showLineNames: true,
+      showGalaxyNames: true,
+      showBadges: true,
+      hideHud: false,
+    };
+  }
+  return {
+    showNodeNames: !cinematic.hideNodeNames,
+    showPercentages: !cinematic.hidePercentages,
+    showLineNames: !cinematic.hideLineNames,
+    showGalaxyNames: !cinematic.hideGalaxyNames,
+    showBadges: !cinematic.hideBadges,
+    hideHud: cinematic.hideHud,
+  };
+}
+
 export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_APPEARANCE };
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_APPEARANCE,
+      nodeSkins: { ...DEFAULT_NODE_SKINS },
+      cinematic: { ...DEFAULT_CINEMATIC_FILTERS },
+    };
+  }
   const obj = raw as Partial<AppearanceSettings>;
 
   const validPresets = new Set<string>([...THEME_PRESETS.map((p) => p.id), 'custom']);
@@ -419,13 +510,16 @@ export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
     bgImageFit: obj.bgImageFit === 'contain' ? 'contain' : 'cover',
     bgOverlayOpacity: clampNum(obj.bgOverlayOpacity, 0, 0.85, DEFAULT_APPEARANCE.bgOverlayOpacity),
     showStars: typeof obj.showStars === 'boolean' ? obj.showStars : DEFAULT_APPEARANCE.showStars,
-    starDensity: Math.round(clampNum(obj.starDensity, 40, 400, DEFAULT_APPEARANCE.starDensity)),
+    starDensity: Math.round(
+      clampNum(obj.starDensity, MIN_STAR_DENSITY, MAX_STAR_DENSITY, DEFAULT_APPEARANCE.starDensity)
+    ),
     showNebulae: typeof obj.showNebulae === 'boolean' ? obj.showNebulae : DEFAULT_APPEARANCE.showNebulae,
     showOrbits: typeof obj.showOrbits === 'boolean' ? obj.showOrbits : DEFAULT_APPEARANCE.showOrbits,
     connectionOpacity: clampNum(obj.connectionOpacity, 0.2, 1, DEFAULT_APPEARANCE.connectionOpacity),
     semanticZoom: typeof obj.semanticZoom === 'boolean' ? obj.semanticZoom : DEFAULT_APPEARANCE.semanticZoom,
     nodeSkins: sanitizeNodeSkins(obj.nodeSkins),
     scoreFont: sanitizeScoreFont(obj.scoreFont),
+    cinematic: sanitizeCinematicFilters(obj.cinematic),
   };
 }
 

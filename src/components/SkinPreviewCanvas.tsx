@@ -62,22 +62,25 @@ export function SkinPreviewCanvas({
 
     drawNodeSkinBody(ctx, opts);
 
+    const isRealisticSkin = skinId !== 'classic';
+    const ringR = isRealisticSkin ? radius + (nodeType === 'system' ? 1.8 : 1.3) : radius;
+
     // Aro de domínio demonstrativo
     ctx.strokeStyle = masteryColor;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = nodeType === 'system' ? 2 : 1.5;
+    ctx.globalAlpha = isRealisticSkin ? 0.34 : 0.55;
+    ctx.lineWidth = nodeType === 'system' ? 1.4 : 1.1;
     ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
     if (score !== null && score > 0) {
       const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
       ctx.strokeStyle = masteryColor;
-      ctx.lineWidth = nodeType === 'system' ? 3 : 2.4;
+      ctx.lineWidth = nodeType === 'system' ? 2.6 : 2.1;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cx, cy, radius, -Math.PI / 2, endAngle);
+      ctx.arc(cx, cy, ringR, -Math.PI / 2, endAngle);
       ctx.stroke();
       ctx.lineCap = 'butt';
     }

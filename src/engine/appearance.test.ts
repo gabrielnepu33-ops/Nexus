@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
   computeReadableTextOn,
   DEFAULT_APPEARANCE,
+  DEFAULT_CINEMATIC_FILTERS,
   deriveThemePalette,
   hexToRgba,
+  MAX_STAR_DENSITY,
+  MIN_STAR_DENSITY,
   mixHex,
   normalizeHex,
+  resolveCinematicDetails,
   resolveEffectiveBackgroundUrl,
   sanitizeAppearanceSettings,
 } from './appearance';
@@ -48,7 +52,8 @@ test('sanitizeAppearanceSettings limita faixas numéricas e protege contra dados
   assert.equal(clean.bgImageOpacity, 1);
   assert.equal(clean.bgImageBlur, 0);
   assert.equal(clean.bgOverlayOpacity, 0.85);
-  assert.equal(clean.starDensity, 400);
+  assert.equal(clean.starDensity, MAX_STAR_DENSITY);
+  assert.equal(sanitizeAppearanceSettings({ starDensity: 1 }).starDensity, MIN_STAR_DENSITY);
   assert.equal(clean.connectionOpacity, 0.2);
   assert.equal(clean.bgImageFit, 'cover');
   assert.equal(clean.builtinBackground, 'none');
@@ -113,3 +118,44 @@ test('sanitizeAppearanceSettings valida skins por tipo de astro e fonte das porc
   assert.equal(valid.scoreFont, 'orbitron');
 });
 
+test('resolveCinematicDetails e sanitizeAppearanceSettings preservam filtros individuais da visualização cinemática', () => {
+  assert.deepEqual(resolveCinematicDetails(DEFAULT_CINEMATIC_FILTERS), {
+    showNodeNames: true,
+    showPercentages: true,
+    showLineNames: true,
+    showGalaxyNames: true,
+    showBadges: true,
+    hideHud: false,
+  });
+
+  const clean = sanitizeAppearanceSettings({
+    cinematic: {
+      enabled: true,
+      hideNodeNames: true,
+      hidePercentages: false,
+      hideLineNames: true,
+      hideGalaxyNames: false,
+      hideBadges: true,
+      hideHud: 'invalido',
+    },
+  });
+
+  assert.deepEqual(clean.cinematic, {
+    enabled: true,
+    hideNodeNames: true,
+    hidePercentages: false,
+    hideLineNames: true,
+    hideGalaxyNames: false,
+    hideBadges: true,
+    hideHud: false,
+  });
+
+  assert.deepEqual(resolveCinematicDetails(clean.cinematic), {
+    showNodeNames: false,
+    showPercentages: true,
+    showLineNames: false,
+    showGalaxyNames: true,
+    showBadges: false,
+    hideHud: false,
+  });
+});

@@ -28,6 +28,12 @@ import {
   MIN_UNIVERSE_ZOOM,
 } from './engine/semanticZoom';
 import {
+  diffNodePositionUpdates,
+  resolveNodeOverlaps,
+  type NodePositionUpdate,
+} from './engine/collision';
+import type { NodeReviewScope } from './engine/reviewQueue';
+import {
   createId,
   validateUniverseData,
 } from './engine/storage';
@@ -43,6 +49,7 @@ import {
   dbPutConnection,
   dbPutGalaxy,
   dbPutNode,
+  dbPutNodes,
   dbPutNoteMetadata,
   dbPutQuestion,
   dbRecordReview,
@@ -79,6 +86,7 @@ import { ReviewScreen } from './components/ReviewScreen';
 import { DiagnosticsScreen } from './components/DiagnosticsScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { CreateGalaxyModal, CreateNodeModal } from './components/Modals';
+import { ConnectionPopover } from './components/ConnectionPopover';
 
 export default function App() {
   const [universe, setUniverse] = useState<UniverseData>(() => createSeedUniverse());
@@ -89,12 +97,18 @@ export default function App() {
 
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('universe');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
   const [panelTab, setPanelTab] = useState<PanelTab>('overview');
   const [focusedGalaxyId, setFocusedGalaxyId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<MasteryStatus | 'all'>('all');
   const [connectMode, setConnectMode] = useState(false);
   const [connectSourceId, setConnectSourceId] = useState<string | null>(null);
-  const [reviewFocusNodeId, setReviewFocusNodeId] = useState<string | null>(null);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [multiSelectedIds, setMultiSelectedIds] = useState<string[]>([]);
+  const [reviewFocus, setReviewFocus] = useState<{
+    nodeId: string;
+    scope: NodeReviewScope;
+  } | null>(null);
 
   const [showCreateGalaxy, setShowCreateGalaxy] = useState(false);
   const [createNodeConfig, setCreateNodeConfig] = useState<{
@@ -203,6 +217,48 @@ export default function App() {
       void refreshStorageHealth();
     }
   }, [activeScreen, dbReady, refreshStorageHealth]);
+
+  // Atalho Escape para limpar seleção múltipla, linha selecionada ou sair dos modos ativos
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedConnectionId) {
+        setSelectedConnectionId(null);
+      } else if (multiSelectedIds.length > 0) {
+        setMultiSelectedIds([]);
+      } else if (multiSelectMode) {
+        setMultiSelectMode(false);
+      } else if (connectMode) {
+        setConnectMode(false);
+        setConnectSourceId(null);
+      } else if (
+        activeScreen === 'universe' &&
+        appearance.cinematic.enabled &&
+        appearance.cinematic.hideHud
+      ) {
+        setAppearance((prev) => {
+          const next: AppearanceSettings = {
+            ...prev,
+            cinematic: { ...prev.cinematic, hideHud: false },
+          };
+          void dbSaveAppearanceSettings(next);
+          return next;
+        });
+        notify('Painéis do universo restaurados.');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selectedConnectionId,
+    multiSelectedIds.length,
+    multiSelectMode,
+    connectMode,
+    activeScreen,
+    appearance.cinematic.enabled,
+    appearance.cinematic.hideHud,
+    notify,
+  ]);
 
   // Cálculo derivado de domínio e FSRS
   const masteries = useMemo(
@@ -354,13 +410,37 @@ export default function App() {
       updatedAt: nowIso,
     };
 
-    setUniverse((prev) => ({
-      ...prev,
-      nodes: [...prev.nodes, newNode],
-    }));
-    void dbPutNode(newNode);
+    setUniverse((prev) => {
+      const candidates = [...prev.nodes, newNode];
+      const resolved = resolveNodeOverlaps(candidates, {
+        anchorIds: [newNode.id],
+        zoom: currentCameraRef.current.zoom,
+      });
+      const pushUpdates = new Map(
+        diffNodePositionUpdates(prev.nodes, resolved).map((u) => [u.id, u])
+      );
+      const changedNodes: KnowledgeNode[] = [newNode];
+      const nextNodes = prev.nodes.map((n) => {
+        const push = pushUpdates.get(n.id);
+        if (!push) return n;
+        const pushedNode: KnowledgeNode = {
+          ...n,
+          positionX: push.x,
+          positionY: push.y,
+          updatedAt: nowIso,
+        };
+        changedNodes.push(pushedNode);
+        return pushedNode;
+      });
+      nextNodes.push(newNode);
+      queueMicrotask(() => {
+        void dbPutNodes(changedNodes);
+      });
+      return { ...prev, nodes: nextNodes };
+    });
     setActiveScreen('universe');
     setSelectedNodeId(newNode.id);
+    setMultiSelectedIds([]);
     setPanelTab('overview');
     const panelOffsetX = window.innerWidth >= 640 ? 150 : 0;
     const nextZoom = Math.max(currentCameraRef.current.zoom, 0.95);
@@ -372,17 +452,47 @@ export default function App() {
     notify(`Círculo "${input.name}" adicionado.`);
   };
 
-  const handleMoveNode = useCallback((nodeId: string, x: number, y: number) => {
+  const handleMoveNodes = useCallback((updates: NodePositionUpdate[]) => {
+    if (updates.length === 0) return;
     const nowIso = new Date().toISOString();
+    const updateMap = new Map(updates.map((u) => [u.id, u]));
+    let changedToSave: KnowledgeNode[] = [];
+
     setUniverse((prev) => {
+      const batch: KnowledgeNode[] = [];
       const nextNodes = prev.nodes.map((n) => {
-        if (n.id !== nodeId) return n;
-        const updated = { ...n, positionX: x, positionY: y, updatedAt: nowIso };
-        void dbPutNode(updated);
+        const u = updateMap.get(n.id);
+        if (!u) return n;
+        const updated: KnowledgeNode = {
+          ...n,
+          positionX: u.x,
+          positionY: u.y,
+          updatedAt: nowIso,
+        };
+        batch.push(updated);
         return updated;
       });
+      changedToSave = batch;
       return { ...prev, nodes: nextNodes };
     });
+
+    queueMicrotask(() => {
+      if (changedToSave.length > 0) {
+        void dbPutNodes(changedToSave);
+      }
+    });
+  }, []);
+
+  const handleToggleMultiSelectNode = useCallback((nodeId: string) => {
+    setSelectedNodeId(null);
+    setMultiSelectedIds((prev) =>
+      prev.includes(nodeId) ? prev.filter((id) => id !== nodeId) : [...prev, nodeId]
+    );
+  }, []);
+
+  const handleSetMultiSelectedIds = useCallback((nodeIds: string[]) => {
+    if (nodeIds.length > 0) setSelectedNodeId(null);
+    setMultiSelectedIds(nodeIds);
   }, []);
 
   const handleUpdateNode = (nodeId: string, patch: Partial<KnowledgeNode>) => {
@@ -439,6 +549,7 @@ export default function App() {
     });
 
     setSelectedNodeId(null);
+    setMultiSelectedIds((prev) => prev.filter((id) => id !== nodeId));
     notify(`Círculo "${targetName}" removido.`);
   };
 
@@ -447,8 +558,8 @@ export default function App() {
     targetId: string,
     connectionType: ConnectionType,
     label?: string
-  ) => {
-    if (sourceId === targetId) return;
+  ): string | null => {
+    if (sourceId === targetId) return null;
     const exists = universe.connections.some(
       (c) =>
         (c.sourceNodeId === sourceId && c.targetNodeId === targetId) ||
@@ -456,7 +567,7 @@ export default function App() {
     );
     if (exists) {
       notify('Estes dois círculos já estão conectados.');
-      return;
+      return null;
     }
     const newConn = {
       id: createId('conn'),
@@ -471,6 +582,7 @@ export default function App() {
     }));
     void dbPutConnection(newConn);
     notify('Conexão criada entre os círculos.');
+    return newConn.id;
   };
 
   const handleCanvasConnect = useCallback(
@@ -483,19 +595,44 @@ export default function App() {
         setConnectSourceId(null);
         return;
       }
-      handleAddConnection(connectSourceId, clickedId, 'related');
+      const createdId = handleAddConnection(connectSourceId, clickedId, 'related');
+      if (createdId) {
+        setSelectedNodeId(null);
+        setSelectedConnectionId(createdId);
+      }
       setConnectSourceId(null);
       setConnectMode(false);
     },
     [connectSourceId, universe.connections]
   );
 
+  const handleUpdateConnection = (
+    connectionId: string,
+    patch: { label?: string; connectionType?: ConnectionType }
+  ) => {
+    const existing = universe.connections.find((c) => c.id === connectionId);
+    if (!existing) return;
+    const updated = {
+      ...existing,
+      connectionType: patch.connectionType ?? existing.connectionType,
+      label: 'label' in patch ? patch.label : existing.label,
+    };
+    setUniverse((prev) => ({
+      ...prev,
+      connections: prev.connections.map((c) => (c.id === connectionId ? updated : c)),
+    }));
+    void dbPutConnection(updated);
+    notify(updated.label ? `Linha nomeada como "${updated.label}".` : 'Conexão atualizada.');
+  };
+
   const handleDeleteConnection = (connectionId: string) => {
     setUniverse((prev) => ({
       ...prev,
       connections: prev.connections.filter((c) => c.id !== connectionId),
     }));
+    setSelectedConnectionId((prev) => (prev === connectionId ? null : prev));
     void dbDeleteConnection(connectionId);
+    notify('Linha de conexão removida.');
   };
 
   const handleSaveNote = (nodeId: string, entry: NoteEntry) => {
@@ -877,6 +1014,15 @@ export default function App() {
   const selectedNode = selectedNodeId
     ? universe.nodes.find((n) => n.id === selectedNodeId) ?? null
     : null;
+  const selectedConnection = selectedConnectionId
+    ? universe.connections.find((c) => c.id === selectedConnectionId) ?? null
+    : null;
+  const selectedConnSource = selectedConnection
+    ? universe.nodes.find((n) => n.id === selectedConnection.sourceNodeId) ?? null
+    : null;
+  const selectedConnTarget = selectedConnection
+    ? universe.nodes.find((n) => n.id === selectedConnection.targetNodeId) ?? null
+    : null;
 
   return (
     <div
@@ -886,22 +1032,29 @@ export default function App() {
       data-theme-preset={appearance.themePreset}
       className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--nexus-bg)] text-[#E6EDF7]"
     >
-      <TopBar
-        activeScreen={activeScreen}
-        dueCount={totalDueCount}
-        onNavigate={(screen) => {
-          if (screen === 'review') setReviewFocusNodeId(null);
-          setActiveScreen(screen);
-        }}
-        onCreateNode={() =>
-          setCreateNodeConfig({
-            open: true,
-            galaxyId: focusedGalaxyId || selectedNode?.galaxyId || universe.galaxies[0]?.id,
-            parentId: selectedNode?.id ?? null,
-            position: null,
-          })
-        }
-      />
+      {!(
+        activeScreen === 'universe' &&
+        appearance.cinematic.enabled &&
+        appearance.cinematic.hideHud &&
+        !selectedNode
+      ) && (
+        <TopBar
+          activeScreen={activeScreen}
+          dueCount={totalDueCount}
+          onNavigate={(screen) => {
+            if (screen === 'review') setReviewFocus(null);
+            setActiveScreen(screen);
+          }}
+          onCreateNode={() =>
+            setCreateNodeConfig({
+              open: true,
+              galaxyId: focusedGalaxyId || selectedNode?.galaxyId || universe.galaxies[0]?.id,
+              parentId: selectedNode?.id ?? null,
+              position: null,
+            })
+          }
+        />
+      )}
 
       {activeScreen === 'universe' && (
         <div className="relative flex-1 overflow-hidden">
@@ -912,16 +1065,24 @@ export default function App() {
             masteries={masteries}
             galaxySummaries={galaxySummaries}
             selectedNodeId={selectedNodeId}
+            selectedConnectionId={selectedConnectionId}
+            multiSelectedIds={multiSelectedIds}
             focusedGalaxyId={focusedGalaxyId}
             statusFilter={statusFilter}
             connectMode={connectMode}
             connectSourceId={connectSourceId}
+            multiSelectMode={multiSelectMode}
             appearance={appearance}
             targetCamera={targetCamera}
             onSelectNode={(id) => {
               setSelectedNodeId(id);
             }}
-            onMoveNode={handleMoveNode}
+            onSelectConnection={(connId) => {
+              setSelectedConnectionId(connId);
+            }}
+            onToggleMultiSelectNode={handleToggleMultiSelectNode}
+            onSetMultiSelectedIds={handleSetMultiSelectedIds}
+            onMoveNodes={handleMoveNodes}
             onConnectNodes={handleCanvasConnect}
             onDoubleClickEmpty={(x, y) =>
               setCreateNodeConfig({
@@ -948,7 +1109,10 @@ export default function App() {
             statusFilter={statusFilter}
             connectMode={connectMode}
             connectSourceId={connectSourceId}
+            multiSelectMode={multiSelectMode}
+            multiSelectedCount={multiSelectedIds.length}
             semanticZoom={appearance.semanticZoom}
+            cinematic={appearance.cinematic}
             zoom={zoomReadout}
             overallScore={overallScore}
             totalDueCount={totalDueCount}
@@ -957,9 +1121,30 @@ export default function App() {
             onCreateGalaxy={() => setShowCreateGalaxy(true)}
             onStatusFilterChange={setStatusFilter}
             onToggleConnectMode={() => {
-              setConnectMode((prev) => !prev);
+              setConnectMode((prev) => {
+                const next = !prev;
+                if (next) {
+                  setMultiSelectMode(false);
+                  setMultiSelectedIds([]);
+                }
+                return next;
+              });
               setConnectSourceId(null);
             }}
+            onToggleMultiSelectMode={() => {
+              setMultiSelectMode((prev) => {
+                const next = !prev;
+                if (next) {
+                  setConnectMode(false);
+                  setConnectSourceId(null);
+                  setSelectedNodeId(null);
+                } else {
+                  setMultiSelectedIds([]);
+                }
+                return next;
+              });
+            }}
+            onClearMultiSelection={() => setMultiSelectedIds([])}
             onToggleSemanticZoom={() => {
               const nextEnabled = !appearance.semanticZoom;
               handleChangeAppearance({ semanticZoom: nextEnabled });
@@ -968,6 +1153,17 @@ export default function App() {
                   ? 'Visualização por zoom ativada.'
                   : 'Todos os astros visíveis em qualquer zoom.'
               );
+            }}
+            onUpdateCinematic={(patch) => {
+              const nextCinematic = { ...appearance.cinematic, ...patch };
+              handleChangeAppearance({ cinematic: nextCinematic });
+              if ('enabled' in patch && Object.keys(patch).length === 1) {
+                notify(
+                  nextCinematic.enabled
+                    ? 'Modo cinemático ativado.'
+                    : 'Modo cinemático desativado.'
+                );
+              }
             }}
             onJumpToZoom={(targetZoom) => {
               animateCameraTo({
@@ -989,7 +1185,7 @@ export default function App() {
             }
             onFitAll={handleFitAll}
             onStartReview={() => {
-              setReviewFocusNodeId(null);
+              setReviewFocus(null);
               setActiveScreen('review');
             }}
           />
@@ -1003,6 +1199,7 @@ export default function App() {
               mastery={masteries[selectedNode.id]}
               note={universe.notes[selectedNode.id]}
               questions={universe.questions.filter((q) => q.nodeId === selectedNode.id)}
+              allQuestions={universe.questions}
               reviewHistory={universe.reviewHistory.filter((h) => h.nodeId === selectedNode.id)}
               learningStates={universe.learningStates}
               activeTab={panelTab}
@@ -1021,6 +1218,7 @@ export default function App() {
                 })
               }
               onAddConnection={handleAddConnection}
+              onUpdateConnection={handleUpdateConnection}
               onDeleteConnection={handleDeleteConnection}
               onSaveNote={handleSaveNote}
               onAddAttachmentBlob={(nid, file, kind) => {
@@ -1034,11 +1232,24 @@ export default function App() {
                 void handleUpdateQuestion(id, patch, newFiles, removedIds);
               }}
               onDeleteQuestion={handleDeleteQuestion}
-              onStartReviewNode={(nodeId) => {
-                setReviewFocusNodeId(nodeId);
+              onStartReviewNode={(nodeId, scope = 'self') => {
+                setReviewFocus({ nodeId, scope });
                 setActiveScreen('review');
               }}
               onNotify={notify}
+            />
+          )}
+
+          {selectedConnection && selectedConnSource && selectedConnTarget && !selectedNode && (
+            <ConnectionPopover
+              connection={selectedConnection}
+              sourceNode={selectedConnSource}
+              targetNode={selectedConnTarget}
+              onUpdate={(connId, patch) => {
+                handleUpdateConnection(connId, patch);
+              }}
+              onDelete={handleDeleteConnection}
+              onClose={() => setSelectedConnectionId(null)}
             />
           )}
         </div>
@@ -1048,9 +1259,10 @@ export default function App() {
         <ReviewScreen
           galaxies={universe.galaxies}
           nodes={universe.nodes}
+          connections={universe.connections}
           questions={universe.questions}
           learningStates={universe.learningStates}
-          initialNodeId={reviewFocusNodeId}
+          initialFocus={reviewFocus}
           onRateQuestion={handleRateQuestion}
           onLocateNode={handleLocateNode}
           onBackToUniverse={() => setActiveScreen('universe')}
@@ -1071,11 +1283,11 @@ export default function App() {
           desktopInfo={desktopInfo}
           onLocateNode={handleLocateNode}
           onStartReviewNode={(nodeId) => {
-            setReviewFocusNodeId(nodeId);
+            setReviewFocus({ nodeId, scope: 'self' });
             setActiveScreen('review');
           }}
           onStartReviewAll={() => {
-            setReviewFocusNodeId(null);
+            setReviewFocus(null);
             setActiveScreen('review');
           }}
           onExportJson={() => {
