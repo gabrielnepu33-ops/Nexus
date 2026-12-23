@@ -175,6 +175,7 @@ export function sanitizeNodeSkins(raw: unknown): NodeSkinSelection {
 
 export function isValidSkinForType(nodeType: NodeType, skinId: unknown): skinId is string {
   if (typeof skinId !== 'string') return false;
+  if (skinId.startsWith('custom_')) return true;
   if (nodeType === 'system') return VALID_SYSTEM.has(skinId);
   if (nodeType === 'planet') return VALID_PLANET.has(skinId);
   if (nodeType === 'moon') return VALID_MOON.has(skinId);
@@ -256,6 +257,18 @@ export interface DrawNodeSkinOptions {
   panelColor: string;
   bgColor: string;
   seed?: string | number;
+  customImageUrl?: string | null;
+}
+
+const customImageCache = new Map<string, HTMLImageElement>();
+function getCustomImage(url: string): HTMLImageElement {
+  let img = customImageCache.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    customImageCache.set(url, img);
+  }
+  return img;
 }
 
 function hashSeed(seed?: string | number): number {
@@ -373,7 +386,38 @@ function drawCinematicTerminator(
  * O aro de domínio (score%) é desenhado depois por cima para garantir feedback visual imediato.
  */
 export function drawNodeSkinBody(ctx: CanvasRenderingContext2D, opts: DrawNodeSkinOptions): void {
-  const { x, y, r, nodeType, skinId, masteryColor, panelColor, bgColor, seed } = opts;
+  const { x, y, r, nodeType, skinId, masteryColor, panelColor, bgColor, seed, customImageUrl } = opts;
+
+  if (skinId.startsWith('custom_') && customImageUrl) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    const img = getCustomImage(customImageUrl);
+    if (img.complete && img.naturalWidth > 0) {
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      const size = r * 2;
+      const scale = Math.max(size / iw, size / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = x - dw / 2;
+      const dy = y - dh / 2;
+      ctx.drawImage(img, dx, dy, dw, dh);
+    } else {
+      ctx.fillStyle = panelColor;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
+    drawCinematicTerminator(ctx, x, y, r, {
+      rimRgb: '186, 230, 253',
+      nightAlpha: 0.65,
+      rimStrength: 0.28,
+    });
+    ctx.restore();
+    return;
+  }
 
   if (skinId === 'classic') {
     const coreGrad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.08, x, y, r);

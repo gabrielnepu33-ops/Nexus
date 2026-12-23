@@ -1,3 +1,4 @@
+import type { NodeType } from '../types/nexus';
 import {
   DEFAULT_NODE_SKINS,
   DEFAULT_SCORE_FONT,
@@ -32,6 +33,7 @@ export interface CinematicFilterSettings {
   hideLineNames: boolean;
   hideGalaxyNames: boolean;
   hideBadges: boolean;
+  hideMasteryBorders: boolean;
   hideHud: boolean;
 }
 
@@ -41,8 +43,17 @@ export interface ResolvedCanvasDetails {
   showLineNames: boolean;
   showGalaxyNames: boolean;
   showBadges: boolean;
+  showMasteryBorders: boolean;
   hideHud: boolean;
 }
+
+export interface CustomAstroImage {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
+export type CustomImagePacks = Record<NodeType | 'galaxy', CustomAstroImage[]>;
 
 export interface AppearanceSettings {
   themePreset: ThemePresetId | 'custom';
@@ -63,6 +74,7 @@ export interface AppearanceSettings {
   connectionOpacity: number; // 0.2..1
   semanticZoom: boolean; // Revela astros menores ao dar zoom-in e oculta ao dar zoom-out
   nodeSkins: NodeSkinSelection;
+  customImagePacks: CustomImagePacks;
   scoreFont: ScoreFontId;
   cinematic: CinematicFilterSettings;
 }
@@ -301,6 +313,7 @@ export const DEFAULT_CINEMATIC_FILTERS: CinematicFilterSettings = {
   hideLineNames: true,
   hideGalaxyNames: true,
   hideBadges: true,
+  hideMasteryBorders: true,
   hideHud: false,
 };
 
@@ -327,6 +340,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   connectionOpacity: 0.9,
   semanticZoom: true,
   nodeSkins: { ...DEFAULT_NODE_SKINS },
+  customImagePacks: { system: [], planet: [], moon: [], star: [], galaxy: [] },
   scoreFont: DEFAULT_SCORE_FONT,
   cinematic: { ...DEFAULT_CINEMATIC_FILTERS },
 };
@@ -448,6 +462,10 @@ export function sanitizeCinematicFilters(raw: unknown): CinematicFilterSettings 
         : DEFAULT_CINEMATIC_FILTERS.hideGalaxyNames,
     hideBadges:
       typeof obj.hideBadges === 'boolean' ? obj.hideBadges : DEFAULT_CINEMATIC_FILTERS.hideBadges,
+    hideMasteryBorders:
+      typeof obj.hideMasteryBorders === 'boolean'
+        ? obj.hideMasteryBorders
+        : DEFAULT_CINEMATIC_FILTERS.hideMasteryBorders,
     hideHud: typeof obj.hideHud === 'boolean' ? obj.hideHud : DEFAULT_CINEMATIC_FILTERS.hideHud,
   };
 }
@@ -462,6 +480,7 @@ export function resolveCinematicDetails(
       showLineNames: true,
       showGalaxyNames: true,
       showBadges: true,
+      showMasteryBorders: true,
       hideHud: false,
     };
   }
@@ -471,6 +490,7 @@ export function resolveCinematicDetails(
     showLineNames: !cinematic.hideLineNames,
     showGalaxyNames: !cinematic.hideGalaxyNames,
     showBadges: !cinematic.hideBadges,
+    showMasteryBorders: !cinematic.hideMasteryBorders,
     hideHud: cinematic.hideHud,
   };
 }
@@ -518,6 +538,27 @@ export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
     connectionOpacity: clampNum(obj.connectionOpacity, 0.2, 1, DEFAULT_APPEARANCE.connectionOpacity),
     semanticZoom: typeof obj.semanticZoom === 'boolean' ? obj.semanticZoom : DEFAULT_APPEARANCE.semanticZoom,
     nodeSkins: sanitizeNodeSkins(obj.nodeSkins),
+    customImagePacks: (() => {
+      const rawPacks = obj.customImagePacks as Partial<CustomImagePacks> | undefined;
+      const sanitizePack = (rawList: unknown): CustomAstroImage[] => {
+        if (!Array.isArray(rawList)) return [];
+        return rawList
+          .filter((item): item is { id?: unknown; name?: unknown; dataUrl?: unknown } => item && typeof item === 'object')
+          .map((item, idx) => ({
+            id: typeof item.id === 'string' ? item.id : `img_${idx}_${Date.now()}`,
+            name: typeof item.name === 'string' ? item.name : `Astro ${idx + 1}`,
+            dataUrl: typeof item.dataUrl === 'string' ? item.dataUrl : '',
+          }))
+          .filter((item) => item.dataUrl.length > 0);
+      };
+      return {
+        system: sanitizePack(rawPacks?.system),
+        planet: sanitizePack(rawPacks?.planet),
+        moon: sanitizePack(rawPacks?.moon),
+        star: sanitizePack(rawPacks?.star),
+        galaxy: sanitizePack(rawPacks?.galaxy),
+      };
+    })(),
     scoreFont: sanitizeScoreFont(obj.scoreFont),
     cinematic: sanitizeCinematicFilters(obj.cinematic),
   };

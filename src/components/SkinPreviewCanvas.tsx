@@ -19,6 +19,7 @@ export interface SkinPreviewCanvasProps {
   panelColor: string;
   bgColor: string;
   fontLoadedTick?: number;
+  customImageUrl?: string | null;
 }
 
 export function SkinPreviewCanvas({
@@ -32,6 +33,7 @@ export function SkinPreviewCanvas({
   panelColor,
   bgColor,
   fontLoadedTick = 0,
+  customImageUrl = null,
 }: SkinPreviewCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -58,6 +60,7 @@ export function SkinPreviewCanvas({
       masteryColor,
       panelColor,
       bgColor,
+      customImageUrl,
     };
 
     drawNodeSkinBody(ctx, opts);

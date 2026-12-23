@@ -89,6 +89,11 @@ const CINEMATIC_FILTER_OPTIONS: Array<{
     description: 'Ocultar contadores +N ocultos e alertas ▲',
   },
   {
+    key: 'hideMasteryBorders',
+    label: 'Aros de domínio',
+    description: 'Ocultar aros coloridos de progresso e bordas de domínio',
+  },
+  {
     key: 'hideHud',
     label: 'Tela limpa (ocultar painéis)',
     description: 'Esconder busca, filtros, barra superior e placar',

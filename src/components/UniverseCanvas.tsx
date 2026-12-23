@@ -781,6 +781,11 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         // Disco principal do círculo com a skin correspondente ao tipo do astro
         ctx.save();
         ctx.globalAlpha = alpha;
+        const customPacks = props.appearance?.customImagePacks;
+        const matchedCustom = resolvedSkinId.startsWith('custom_') && customPacks
+          ? customPacks[node.nodeType]?.find((img) => img.id === resolvedSkinId)
+          : null;
+
         const skinOpts = {
           x: node.positionX,
           y: node.positionY,
@@ -791,28 +796,31 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           panelColor: palette.panel,
           bgColor: palette.bg,
           seed: node.id,
+          customImageUrl: matchedCustom?.dataUrl ?? null,
         };
         drawNodeSkinBody(ctx, skinOpts);
 
-        const ringR = isRealisticSkin ? baseR + (node.nodeType === 'system' ? 1.8 : 1.3) * zoomMult : baseR;
+        if (canvasDetails.showMasteryBorders) {
+          const ringR = isRealisticSkin ? baseR + (node.nodeType === 'system' ? 1.8 : 1.3) * zoomMult : baseR;
 
-        // Trilha fina de telemetria orbital ao redor do limbo
-        ctx.strokeStyle = hexToRgba(color, isRealisticSkin ? 0.3 : 0.65);
-        ctx.lineWidth = (node.nodeType === 'system' ? 1.4 : 1.1) * zoomMult;
-        ctx.beginPath();
-        ctx.arc(node.positionX, node.positionY, ringR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Arco de progresso de domínio (0-100%)
-        if (score !== null && score > 0) {
-          const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = (node.nodeType === 'system' ? 2.8 : 2.2) * zoomMult;
-          ctx.lineCap = 'round';
+          // Trilha fina de telemetria orbital ao redor do limbo
+          ctx.strokeStyle = hexToRgba(color, isRealisticSkin ? 0.3 : 0.65);
+          ctx.lineWidth = (node.nodeType === 'system' ? 1.4 : 1.1) * zoomMult;
           ctx.beginPath();
-          ctx.arc(node.positionX, node.positionY, ringR, -Math.PI / 2, endAngle);
+          ctx.arc(node.positionX, node.positionY, ringR, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.lineCap = 'butt';
+
+          // Arco de progresso de domínio (0-100%)
+          if (score !== null && score > 0) {
+            const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = (node.nodeType === 'system' ? 2.8 : 2.2) * zoomMult;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(node.positionX, node.positionY, ringR, -Math.PI / 2, endAngle);
+            ctx.stroke();
+            ctx.lineCap = 'butt';
+          }
         }
 
         // Camada frontal opcional da skin (ex.: anéis na frente do planeta ou raios de estrela)

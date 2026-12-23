@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   Orbit,
   Palette,
+  Plus,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -23,6 +24,7 @@ import {
   type AppearanceSettings,
   type BuiltinBackgroundId,
   type ThemePreset,
+  type CustomAstroImage,
 } from '../engine/appearance';
 import {
   NODE_SKIN_CATALOG,
@@ -73,6 +75,12 @@ export function SettingsScreen({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draggingOver, setDraggingOver] = useState(false);
   const [fontLoadedTick, setFontLoadedTick] = useState(0);
+  const [croppingItem, setCroppingItem] = useState<{
+    file: File;
+    dataUrl: string;
+    nodeType: NodeType;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !('fonts' in document)) return;
@@ -336,6 +344,16 @@ export function SettingsScreen({
           <div className="mt-5 divide-y divide-[var(--nexus-border)]">
             {(['system', 'planet', 'moon', 'star'] as NodeType[]).map((nodeType) => {
               const catalog = NODE_SKIN_CATALOG[nodeType];
+              const customImages = appearance.customImagePacks?.[nodeType] ?? [];
+              const allOptions: Array<{ id: string; name: string; description: string; customImageUrl?: string | null }> = [
+                ...catalog,
+                ...customImages.map((img) => ({
+                  id: img.id,
+                  name: img.name,
+                  description: 'Textura personalizada',
+                  customImageUrl: img.dataUrl,
+                })),
+              ];
               const activeId = appearance.nodeSkins[nodeType];
               const metaLabel = NODE_TYPE_SKIN_LABELS[nodeType];
               const sample = PREVIEW_NODE_META[nodeType];
@@ -349,7 +367,7 @@ export function SettingsScreen({
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                    {catalog.map((option) => {
+                    {allOptions.map((option) => {
                       const active = activeId === option.id;
                       return (
                         <button
@@ -382,6 +400,7 @@ export function SettingsScreen({
                               panelColor={palette.panel}
                               bgColor={palette.bg}
                               fontLoadedTick={fontLoadedTick}
+                              customImageUrl={option.customImageUrl ?? null}
                             />
                           </div>
                           <div className="mt-1 text-xs font-semibold text-[#E6EDF7]">{option.name}</div>
@@ -392,6 +411,106 @@ export function SettingsScreen({
                       );
                     })}
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Pacotes de Imagens Personalizadas (Skins Customizadas) */}
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
+          <div className="flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">Pacotes de Imagens Personalizadas</h2>
+          </div>
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Adicione imagens próprias para formar pacotes customizados de sistemas, planetas, luas e estrelas. O sistema exibe uma pré-visualização da área efetiva de recorte circular.
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {(['system', 'planet', 'moon', 'star'] as NodeType[]).map((nodeType) => {
+              const packName =
+                nodeType === 'system'
+                  ? 'Pacote Sistemas Solares'
+                  : nodeType === 'planet'
+                    ? 'Pacote Planetas'
+                    : nodeType === 'moon'
+                      ? 'Pacote Luas'
+                      : 'Pacote Estrelas';
+              const items = appearance.customImagePacks?.[nodeType] ?? [];
+
+              return (
+                <div key={nodeType} className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#E6EDF7]">{packName}</h3>
+                      <p className="text-[11px] text-[#94A3B8]">{items.length} imagem(ns) adicionada(s)</p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)]">
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Adicionar imagem
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+                            const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                            setCroppingItem({
+                              file,
+                              dataUrl,
+                              nodeType,
+                              name: cleanName || 'Astro Customizado',
+                            });
+                          };
+                          reader.readAsDataURL(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {items.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2.5">
+                      {items.map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative flex items-center gap-2 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-1.5 pr-2.5"
+                        >
+                          <div className="h-8 w-8 overflow-hidden rounded-full border border-[var(--nexus-border-strong)] bg-black/40">
+                            <img src={img.dataUrl} alt={img.name} className="h-full w-full object-cover" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="max-w-[120px] truncate text-xs font-medium text-[#E6EDF7]">{img.name}</div>
+                            <div className="text-[10px] text-[#94A3B8]">Textura ativa</div>
+                          </div>
+                          <button
+                            type="button"
+                            title="Remover imagem do pacote"
+                            onClick={() => {
+                              const updatedList = items.filter((x) => x.id !== img.id);
+                              const nextPacks = {
+                                ...(appearance.customImagePacks ?? { system: [], planet: [], moon: [], star: [], galaxy: [] }),
+                                [nodeType]: updatedList,
+                              };
+                              onChangeAppearance({ customImagePacks: nextPacks });
+                            }}
+                            className="ml-1 rounded p-1 text-[#94A3B8] hover:bg-rose-500/20 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-lg border border-dashed border-[var(--nexus-border)] p-3 text-center text-[11px] text-[#64748B]">
+                      Nenhuma imagem personalizada neste pacote. Clique em adicionar para enviar.
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -890,6 +1009,82 @@ export function SettingsScreen({
           </div>
         </section>
       </div>
+
+      {/* Modal de Pré-visualização da Área Efetiva de Recorte */}
+      {croppingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-[#E6EDF7]">Área Efetiva de Recorte — Textura do Astro</h3>
+            <p className="mt-1 text-xs text-[#94A3B8]">
+              Veja abaixo como sua imagem será recortada circularmente para encaixar perfeitamente no mapa estelar sem distorções.
+            </p>
+
+            <div className="my-6 flex flex-col items-center justify-center gap-4">
+              <div className="relative flex h-48 w-48 items-center justify-center overflow-hidden rounded-full border-4 border-dashed border-[var(--nexus-accent)] bg-black/60 shadow-xl">
+                <img
+                  src={croppingItem.dataUrl}
+                  alt="Pré-visualização"
+                  className="absolute h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 rounded-full border-2 border-white/40 pointer-events-none" />
+                <span className="absolute bottom-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-sky-300">
+                  Área Efetiva Circular
+                </span>
+              </div>
+
+              <div className="w-full space-y-1.5">
+                <label className="text-xs font-medium text-[#CBD5E1]" htmlFor="custom-astro-name">
+                  Nome do astro ou skin
+                </label>
+                <input
+                  id="custom-astro-name"
+                  type="text"
+                  value={croppingItem.name}
+                  onChange={(e) => setCroppingItem({ ...croppingItem, name: e.target.value })}
+                  className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3.5 py-2 text-sm text-[#E6EDF7] focus:border-[var(--nexus-accent)] focus:outline-none"
+                  placeholder="Ex: Planeta Cristalino"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setCroppingItem(null)}
+                className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const newImg: CustomAstroImage = {
+                    id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    name: croppingItem.name.trim() || 'Astro Customizado',
+                    dataUrl: croppingItem.dataUrl,
+                  };
+                  const currentList = appearance.customImagePacks?.[croppingItem.nodeType] ?? [];
+                  const nextPacks = {
+                    ...(appearance.customImagePacks ?? { system: [], planet: [], moon: [], star: [], galaxy: [] }),
+                    [croppingItem.nodeType]: [...currentList, newImg],
+                  };
+                  onChangeAppearance({
+                    customImagePacks: nextPacks,
+                    nodeSkins: {
+                      ...appearance.nodeSkins,
+                      [croppingItem.nodeType]: newImg.id,
+                    },
+                  });
+                  setCroppingItem(null);
+                }}
+                className="rounded-lg bg-[var(--nexus-accent)] px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)]"
+              >
+                Salvar no Pacote
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

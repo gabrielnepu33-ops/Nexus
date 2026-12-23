@@ -125,6 +125,7 @@ test('resolveCinematicDetails e sanitizeAppearanceSettings preservam filtros ind
     showLineNames: true,
     showGalaxyNames: true,
     showBadges: true,
+    showMasteryBorders: true,
     hideHud: false,
   });
 
@@ -136,6 +137,7 @@ test('resolveCinematicDetails e sanitizeAppearanceSettings preservam filtros ind
       hideLineNames: true,
       hideGalaxyNames: false,
       hideBadges: true,
+      hideMasteryBorders: true,
       hideHud: 'invalido',
     },
   });
@@ -147,6 +149,7 @@ test('resolveCinematicDetails e sanitizeAppearanceSettings preservam filtros ind
     hideLineNames: true,
     hideGalaxyNames: false,
     hideBadges: true,
+    hideMasteryBorders: true,
     hideHud: false,
   });
 
@@ -156,6 +159,7 @@ test('resolveCinematicDetails e sanitizeAppearanceSettings preservam filtros ind
     showLineNames: false,
     showGalaxyNames: true,
     showBadges: false,
+    showMasteryBorders: false,
     hideHud: false,
   });
 });
