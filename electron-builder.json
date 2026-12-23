@@ -1,0 +1,35 @@
+{
+  "appId": "com.nexus.universe",
+  "productName": "NEXUS",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "win": {
+    "target": [
+      "nsis",
+      "portable"
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true
+  },
+  "mac": {
+    "category": "public.app-category.education",
+    "target": [
+      "dmg"
+    ]
+  },
+  "linux": {
+    "category": "Education",
+    "target": [
+      "AppImage"
+    ]
+  }
+}

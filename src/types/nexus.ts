@@ -1,0 +1,146 @@
+export type NodeType = 'system' | 'planet' | 'moon' | 'star';
+
+export type ConnectionType = 'related' | 'prerequisite' | 'application' | 'contrast';
+
+export type QuestionType = 'open' | 'multiple_choice' | 'true_false' | 'fill_blank';
+
+/**
+ * 1 = Novamente (Again), 2 = Difícil (Hard), 3 = Bom (Good), 4 = Fácil (Easy)
+ */
+export type ReviewRating = 1 | 2 | 3 | 4;
+
+export type MasteryStatus = 'unstudied' | 'learning' | 'critical' | 'unstable' | 'mastered';
+
+export type ActiveScreen = 'universe' | 'review' | 'diagnostics';
+
+export type PanelTab = 'overview' | 'notes' | 'questions' | 'stats';
+
+export interface Galaxy {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  centerX: number;
+  centerY: number;
+  createdAt: string;
+}
+
+export interface KnowledgeNode {
+  id: string;
+  galaxyId: string;
+  parentId: string | null;
+  name: string;
+  description: string;
+  nodeType: NodeType;
+  category: string;
+  tags: string[];
+  positionX: number;
+  positionY: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeConnection {
+  id: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+  connectionType: ConnectionType;
+  label?: string;
+}
+
+export interface NoteLink {
+  id: string;
+  title: string;
+  url: string;
+}
+
+export interface NoteAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  kind: 'image' | 'file';
+  addedAt: string;
+}
+
+export interface NoteEntry {
+  id: string;
+  nodeId: string;
+  content: string;
+  links: NoteLink[];
+  attachments: NoteAttachment[];
+  updatedAt: string;
+}
+
+export interface Question {
+  id: string;
+  nodeId: string;
+  questionText: string;
+  answerText: string;
+  questionType: QuestionType;
+  options?: string[]; // Para múltipla escolha
+  correctOptionIndex?: number; // Índice da alternativa correta
+  correctBoolean?: boolean; // Para verdadeiro ou falso
+  blankAnswer?: string; // Para preenchimento de lacunas
+  hint?: string;
+  difficulty: number; // 1 (fácil) a 5 (muito difícil)
+  createdAt: string;
+}
+
+export interface ReviewHistoryItem {
+  id: string;
+  questionId: string;
+  nodeId: string;
+  rating: ReviewRating;
+  wasCorrect: boolean;
+  responseTimeMs: number;
+  reviewedAt: string;
+}
+
+export interface LearningState {
+  questionId: string;
+  stability: number; // Em dias
+  difficulty: number; // Escala FSRS [1, 10]
+  dueDate: string; // ISO string
+  intervalDays: number;
+  repetitions: number;
+  lapses: number;
+  lastReviewedAt: string | null;
+}
+
+export interface NodeMastery {
+  nodeId: string;
+  score: number | null; // null quando não estudado
+  status: MasteryStatus;
+  color: string;
+  directReviewCount: number;
+  totalReviews: number;
+  accuracy: number | null; // 0..100
+  confidence: number; // 0..100
+  questionCount: number;
+  dueCount: number;
+  lastReviewedAt: string | null;
+  nextDueAt: string | null;
+  attentionAlert: boolean; // Verdadeiro quando algum subtópico está crítico
+  criticalChildCount: number;
+  updatedAt: string;
+}
+
+export interface CameraState {
+  x: number; // Posição mundo no centro da tela
+  y: number;
+  zoom: number;
+}
+
+export interface UniverseData {
+  version: number;
+  galaxies: Galaxy[];
+  nodes: KnowledgeNode[];
+  connections: KnowledgeConnection[];
+  notes: Record<string, NoteEntry>;
+  questions: Question[];
+  reviewHistory: ReviewHistoryItem[];
+  learningStates: Record<string, LearningState>;
+  camera?: CameraState;
+}
