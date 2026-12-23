@@ -59,4 +59,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: gh release create "$TAG" release-assets/* --title "NEXUS $TAG" --generate-notes
+        run: gh release create "$TAG" release-assets/* --repo "${{ github.repository }}" --title "NEXUS $TAG" --generate-notes
