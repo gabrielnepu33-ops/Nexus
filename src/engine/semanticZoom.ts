@@ -27,6 +27,8 @@ export interface NodeZoomVisibility {
 
 export const MIN_UNIVERSE_ZOOM = 0.22;
 export const MAX_UNIVERSE_ZOOM = 2.8;
+export const SYSTEM_COMPENSATION_START_ZOOM = 0.85;
+export const PLANET_COMPENSATION_START_ZOOM = 0.78;
 
 /**
  * Faixas de aparição progressiva ordenadas do maior corpo para o menor:
@@ -72,6 +74,27 @@ export const ZOOM_LAYER_PRESETS: ZoomLayerPreset[] = [
     description: 'Todos os astros, incluindo luas',
   },
 ];
+
+/**
+ * Amplia progressivamente os astros que permanecem visíveis durante o zoom-out
+ * para que fiquem bem legíveis, grandes e com máxima nitidez visual na tela.
+ */
+export function getZoomOutRadiusMultiplier(nodeType: NodeType, zoom: number): number {
+  const safeZoom = Math.max(MIN_UNIVERSE_ZOOM, zoom);
+  if (nodeType === 'system') {
+    if (safeZoom >= SYSTEM_COMPENSATION_START_ZOOM) return 1;
+    return Math.min(5.6, Math.pow(SYSTEM_COMPENSATION_START_ZOOM / safeZoom, 1.24));
+  }
+  if (nodeType === 'planet') {
+    if (safeZoom >= PLANET_COMPENSATION_START_ZOOM) return 1;
+    return Math.min(2.1, Math.pow(PLANET_COMPENSATION_START_ZOOM / safeZoom, 1.05));
+  }
+  if (nodeType === 'star') {
+    if (safeZoom >= PLANET_COMPENSATION_START_ZOOM) return 1;
+    return Math.min(1.65, Math.pow(PLANET_COMPENSATION_START_ZOOM / safeZoom, 0.85));
+  }
+  return 1;
+}
 
 function smoothstep(t: number): number {
   const c = Math.max(0, Math.min(1, t));

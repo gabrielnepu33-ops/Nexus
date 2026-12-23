@@ -31,6 +31,7 @@ import {
   computeHiddenDirectChildCounts,
   getActiveZoomLayer,
   getNodeZoomVisibility,
+  getZoomOutRadiusMultiplier,
   MAX_UNIVERSE_ZOOM,
   MIN_UNIVERSE_ZOOM,
   type NodeZoomVisibility,
@@ -601,7 +602,8 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         const color = m?.color ?? '#64748B';
         const score = m?.score ?? null;
         const status = m?.status ?? 'unstudied';
-        const baseR = getNodeRadius(node.nodeType) * vis.scale;
+        const zoomMult = getZoomOutRadiusMultiplier(node.nodeType, cam.zoom);
+        const baseR = getNodeRadius(node.nodeType) * zoomMult * vis.scale;
 
         const isSelected = selectedNodeId === node.id;
         const isHovered = hoveredId === node.id;
@@ -634,13 +636,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           ctx.strokeStyle = isConnectSrc ? palette.accent : '#E6EDF7';
           ctx.lineWidth = Math.max(1.5, 2.2 / cam.zoom);
           ctx.beginPath();
-          ctx.arc(node.positionX, node.positionY, baseR + 7, 0, Math.PI * 2);
+          ctx.arc(node.positionX, node.positionY, baseR + Math.max(6, 5.5 / cam.zoom), 0, Math.PI * 2);
           ctx.stroke();
         } else if (isHovered) {
           ctx.strokeStyle = hexToRgba('#E6EDF7', 0.55 * vis.opacity);
           ctx.lineWidth = Math.max(1.2, 1.5 / cam.zoom);
           ctx.beginPath();
-          ctx.arc(node.positionX, node.positionY, baseR + 5, 0, Math.PI * 2);
+          ctx.arc(node.positionX, node.positionY, baseR + Math.max(4.5, 4 / cam.zoom), 0, Math.PI * 2);
           ctx.stroke();
         }
 
@@ -661,7 +663,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
         // Borda base do nó
         ctx.strokeStyle = hexToRgba(color, 0.65);
-        ctx.lineWidth = node.nodeType === 'system' ? 2.2 : 1.5;
+        ctx.lineWidth = (node.nodeType === 'system' ? 2.2 : 1.5) * zoomMult;
         ctx.beginPath();
         ctx.arc(node.positionX, node.positionY, baseR, 0, Math.PI * 2);
         ctx.stroke();
@@ -670,7 +672,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         if (score !== null && score > 0) {
           const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
           ctx.strokeStyle = color;
-          ctx.lineWidth = node.nodeType === 'system' ? 3.5 : 2.8;
+          ctx.lineWidth = (node.nodeType === 'system' ? 3.5 : 2.8) * zoomMult;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.arc(node.positionX, node.positionY, baseR, -Math.PI / 2, endAngle);
@@ -685,22 +687,24 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         if (
           node.nodeType !== 'star' &&
           score !== null &&
-          ((node.nodeType === 'system' && cam.zoom >= 0.42) ||
-            (node.nodeType === 'planet' && cam.zoom >= 0.48) ||
+          (node.nodeType === 'system' ||
+            (node.nodeType === 'planet' && cam.zoom >= 0.44) ||
             (node.nodeType === 'moon' && cam.zoom >= 0.82))
         ) {
-          const scoreFontSize = Math.max(
-            10,
-            node.nodeType === 'system' ? 12.5 : node.nodeType === 'planet' ? 10.5 : 10
-          );
+          const scoreFontSize =
+            node.nodeType === 'system'
+              ? Math.min(baseR * 0.48, Math.max(12.5, 13.5 / Math.max(cam.zoom, 0.22)))
+              : node.nodeType === 'planet'
+                ? Math.min(baseR * 0.46, Math.max(10.5, 10.2 / Math.max(cam.zoom, 0.35)))
+                : 10;
           const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
           drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, scoreFontSize, fontOption, baseR * 1.68);
         } else if (node.nodeType === 'star' && score !== null && isHovered && cam.zoom >= 0.65) {
           const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
-          drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, 9.5, fontOption, baseR * 1.68);
+          drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, 9.5 * zoomMult, fontOption, baseR * 1.68);
         } else if (node.nodeType === 'system' && skinOpts.skinId === 'classic') {
           ctx.strokeStyle = hexToRgba(color, 0.35);
-          ctx.lineWidth = 1;
+          ctx.lineWidth = Math.max(1, zoomMult);
           ctx.beginPath();
           ctx.arc(node.positionX, node.positionY, baseR * 0.56, 0, Math.PI * 2);
           ctx.stroke();
@@ -708,39 +712,44 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
         // Alerta de atenção sutil em nós pais quando há subtópico crítico (sem pintar o pai de vermelho!)
         if (m?.attentionAlert && status !== 'critical') {
-          const badgeScale = Math.max(0.82, Math.min(1.4, 0.84 / Math.sqrt(Math.max(cam.zoom, 0.28))));
-          const ax = node.positionX + baseR * 0.8;
-          const ay = node.positionY - baseR * 0.8;
+          const badgeRadius = Math.max(
+            6.5,
+            (node.nodeType === 'system' ? 7.2 : 5.6) / Math.max(cam.zoom, 0.22)
+          );
+          const ax = node.positionX + baseR * 0.76;
+          const ay = node.positionY - baseR * 0.76;
           ctx.fillStyle = palette.bg;
           ctx.beginPath();
-          ctx.arc(ax, ay, 6.8 * badgeScale, 0, Math.PI * 2);
+          ctx.arc(ax, ay, badgeRadius, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#F59E0B';
-          ctx.font = `700 ${9 * badgeScale}px "Plus Jakarta Sans", sans-serif`;
+          ctx.font = `700 ${badgeRadius * 1.32}px "Plus Jakarta Sans", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('▲', ax, ay + 0.5);
+          ctx.fillText('▲', ax, ay + badgeRadius * 0.06);
         }
 
         // Indicador discreto "+N" quando há subastros diretos recolhidos pelo zoom
         const hiddenCount = hiddenChildCounts[node.id] ?? 0;
         if (hiddenCount > 0 && vis.opacity > 0.35) {
-          const badgeScale = Math.max(0.85, Math.min(1.45, 0.85 / Math.sqrt(Math.max(cam.zoom, 0.28))));
-          const bx = node.positionX + baseR * 0.82;
-          const by = node.positionY + baseR * 0.82;
-          const br = 7 * badgeScale;
+          const badgeRadius = Math.max(
+            7,
+            (node.nodeType === 'system' ? 7.8 : 6.2) / Math.max(cam.zoom, 0.22)
+          );
+          const bx = node.positionX + baseR * 0.76;
+          const by = node.positionY + baseR * 0.76;
           ctx.fillStyle = palette.panel;
-          ctx.strokeStyle = hexToRgba(palette.accent, 0.72);
-          ctx.lineWidth = Math.max(1, 1.15 * badgeScale * 0.82);
+          ctx.strokeStyle = hexToRgba(palette.accent, 0.74);
+          ctx.lineWidth = Math.max(1, 1.3 / Math.max(cam.zoom, 0.22));
           ctx.beginPath();
-          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.arc(bx, by, badgeRadius, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#E6EDF7';
-          ctx.font = `600 ${7.5 * badgeScale}px "IBM Plex Mono", monospace`;
+          ctx.font = `600 ${badgeRadius * 1.08}px "IBM Plex Mono", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`+${hiddenCount}`, bx, by + 0.4);
+          ctx.fillText(`+${hiddenCount}`, bx, by + badgeRadius * 0.05);
         }
 
         // Rótulo do nó (progressive LoD)
@@ -754,10 +763,13 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
             isHovered);
 
         if (showLabel) {
-          const labelScale = Math.max(0.75, Math.min(1.5, 1 / Math.sqrt(cam.zoom)));
+          const labelScale = Math.max(
+            0.75,
+            Math.min(3.2, 1 / Math.pow(Math.max(cam.zoom, 0.22), 0.78))
+          );
           const fontSize = (node.nodeType === 'system' ? 13 : node.nodeType === 'planet' ? 11.5 : 10.5) * labelScale;
           ctx.font = `${node.nodeType === 'system' ? '600' : '500'} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-          const ly = node.positionY + baseR + fontSize * 0.95 + 5;
+          const ly = node.positionY + baseR + fontSize * 0.95 + Math.max(5, 4.5 / cam.zoom);
           const tw = ctx.measureText(node.name).width;
 
           ctx.fillStyle = hexToRgba(palette.bg, 0.82);

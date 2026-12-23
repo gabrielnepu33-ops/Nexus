@@ -1,4 +1,5 @@
 import type { CameraState, Galaxy, KnowledgeNode, NodeType } from '../types/nexus';
+import { getZoomOutRadiusMultiplier } from './semanticZoom';
 
 export function getNodeRadius(nodeType: NodeType): number {
   switch (nodeType) {
@@ -52,10 +53,15 @@ export function hitTestNode(
   // Testa nós menores primeiro (luas sobre planetas) para seleção precisa
   const ordered = [...nodes]
     .filter((n) => (isInteractiveNode ? isInteractiveNode(n) : true))
-    .sort((a, b) => getNodeRadius(a.nodeType) - getNodeRadius(b.nodeType));
+    .sort(
+      (a, b) =>
+        getNodeRadius(a.nodeType) * getZoomOutRadiusMultiplier(a.nodeType, cameraZoom) -
+        getNodeRadius(b.nodeType) * getZoomOutRadiusMultiplier(b.nodeType, cameraZoom)
+    );
 
   for (const node of ordered) {
-    const r = Math.max(getNodeRadius(node.nodeType) + 6, minWorldHit);
+    const effectiveR = getNodeRadius(node.nodeType) * getZoomOutRadiusMultiplier(node.nodeType, cameraZoom);
+    const r = Math.max(effectiveR + 6, minWorldHit);
     const dx = worldX - node.positionX;
     const dy = worldY - node.positionY;
     if (dx * dx + dy * dy <= r * r) {

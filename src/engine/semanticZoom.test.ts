@@ -6,6 +6,7 @@ import {
   getActiveZoomLayer,
   getNodeZoomVisibility,
   getRecommendedFocusZoom,
+  getZoomOutRadiusMultiplier,
   NODE_ZOOM_BANDS,
 } from './semanticZoom';
 
@@ -112,4 +113,30 @@ test('computeHiddenDirectChildCounts conta apenas filhos diretos ocultos na mesm
 
   // Modo desativado => nenhum contador
   assert.deepEqual(computeHiddenDirectChildCounts(nodes, 0.22, false), {});
+});
+
+test('getZoomOutRadiusMultiplier amplia astros remanescentes no zoom-out preservando hierarquia e nitidez', () => {
+  assert.equal(getZoomOutRadiusMultiplier('system', 1.0), 1);
+  assert.equal(getZoomOutRadiusMultiplier('system', 0.85), 1);
+  assert.equal(getZoomOutRadiusMultiplier('planet', 0.8), 1);
+  assert.equal(getZoomOutRadiusMultiplier('moon', 0.3), 1);
+
+  const sysMid = getZoomOutRadiusMultiplier('system', 0.52);
+  const sysFar = getZoomOutRadiusMultiplier('system', 0.36);
+  const sysMin = getZoomOutRadiusMultiplier('system', 0.23);
+
+  assert.ok(sysMid > 1.7);
+  assert.ok(sysFar > 2.6);
+  assert.ok(sysMin > 4.5);
+
+  // Quanto mais zoom-out, maior o sistema em tela (>= 32px de raio no zoom-out)
+  const screenFar = 34 * sysFar * 0.36;
+  const screenMin = 34 * sysMin * 0.23;
+  assert.ok(screenFar >= 33);
+  assert.ok(screenMin > screenFar);
+
+  // Planetas também crescem suavemente no zoom médio mantendo proporção menor que sistemas
+  const planetMid = getZoomOutRadiusMultiplier('planet', 0.52);
+  assert.ok(planetMid > 1.35);
+  assert.ok(24 * planetMid < 34 * sysMid);
 });
