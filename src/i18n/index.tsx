@@ -1,0 +1,202 @@
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import type {
+  ConnectionType,
+  MasteryStatus,
+  NodeType,
+  QuestionType,
+  ReviewRating,
+} from '../types/nexus';
+import type { AppLanguage } from '../engine/appearance';
+
+export type { AppLanguage };
+
+export interface I18nContextValue {
+  language: AppLanguage;
+  isEn: boolean;
+  locale: string;
+  tr: (pt: string, en: string) => string;
+}
+
+const defaultTr = (pt: string, _en: string) => pt;
+
+const I18nContext = createContext<I18nContextValue>({
+  language: 'pt-BR',
+  isEn: false,
+  locale: 'pt-BR',
+  tr: defaultTr,
+});
+
+export function I18nProvider({
+  language,
+  children,
+}: {
+  language: AppLanguage;
+  children: ReactNode;
+}) {
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      language,
+      isEn: language === 'en',
+      locale: language === 'en' ? 'en-US' : 'pt-BR',
+      tr: (pt: string, en: string) => (language === 'en' ? en : pt),
+    }),
+    [language]
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n(): I18nContextValue {
+  return useContext(I18nContext);
+}
+
+export function getNodeTypeLabel(type: NodeType, language: AppLanguage): string {
+  if (language === 'en') {
+    const map: Record<NodeType, string> = {
+      system: 'Solar system',
+      planet: 'Planet',
+      moon: 'Moon',
+      star: 'Star',
+    };
+    return map[type];
+  }
+  const map: Record<NodeType, string> = {
+    system: 'Sistema solar',
+    planet: 'Planeta',
+    moon: 'Lua',
+    star: 'Estrela',
+  };
+  return map[type];
+}
+
+export function getConnectionTypeLabel(type: ConnectionType, language: AppLanguage): string {
+  if (language === 'en') {
+    const map: Record<ConnectionType, string> = {
+      related: 'Related concept',
+      prerequisite: 'Prerequisite',
+      application: 'Application',
+      contrast: 'Contrast',
+    };
+    return map[type];
+  }
+  const map: Record<ConnectionType, string> = {
+    related: 'Conceito relacionado',
+    prerequisite: 'Pré-requisito',
+    application: 'Aplicação',
+    contrast: 'Contraste',
+  };
+  return map[type];
+}
+
+export function getMasteryLabel(status: MasteryStatus, language: AppLanguage): string {
+  if (language === 'en') {
+    const map: Record<MasteryStatus, string> = {
+      unstudied: 'Not studied',
+      learning: 'Learning',
+      critical: 'Critical',
+      unstable: 'Unstable',
+      mastered: 'Mastered',
+    };
+    return map[status];
+  }
+  const map: Record<MasteryStatus, string> = {
+    unstudied: 'Não estudado',
+    learning: 'Em aprendizagem',
+    critical: 'Crítico',
+    unstable: 'Instável',
+    mastered: 'Dominado',
+  };
+  return map[status];
+}
+
+export function getQuestionTypeLabel(type: QuestionType, language: AppLanguage): string {
+  if (language === 'en') {
+    const map: Record<QuestionType, string> = {
+      open: 'Open answer',
+      multiple_choice: 'Multiple choice',
+      true_false: 'True or false',
+      fill_blank: 'Fill in the blank',
+    };
+    return map[type];
+  }
+  const map: Record<QuestionType, string> = {
+    open: 'Resposta aberta',
+    multiple_choice: 'Múltipla escolha',
+    true_false: 'Verdadeiro ou falso',
+    fill_blank: 'Preencher lacuna',
+  };
+  return map[type];
+}
+
+export function getRatingLabel(rating: ReviewRating, language: AppLanguage): string {
+  if (language === 'en') {
+    const map: Record<ReviewRating, string> = {
+      1: 'Again',
+      2: 'Hard',
+      3: 'Good',
+      4: 'Easy',
+    };
+    return map[rating];
+  }
+  const map: Record<ReviewRating, string> = {
+    1: 'Novamente',
+    2: 'Difícil',
+    3: 'Bom',
+    4: 'Fácil',
+  };
+  return map[rating];
+}
+
+export const THEME_PRESET_EN: Record<string, { name: string; description: string }> = {
+  observatory: { name: 'Observatory', description: 'Classic deep high-contrast blue' },
+  nebula: { name: 'Nebula', description: 'Cosmic violet with soft lavender glow' },
+  emerald: { name: 'Emerald', description: 'Subtle night green for focused reading' },
+  amber: { name: 'Amber', description: 'Warm solar tones on charcoal backdrop' },
+  crimson: { name: 'Crimson', description: 'Warm red horizon with dark panels' },
+  glacial: { name: 'Glacial', description: 'Crisp cyan mist with clean slate contrast' },
+};
+
+export const BUILTIN_BG_EN: Record<string, string> = {
+  none: 'None',
+  deep_nebula: 'Blue Nebula',
+  violet_dust: 'Violet Dust',
+  aurora_veil: 'Green Aurora',
+  amber_horizon: 'Amber Horizon',
+  star_grid: 'Star Grid',
+};
+
+export const NODE_TYPE_SKIN_LABELS_EN: Record<NodeType, { title: string; subtitle: string }> = {
+  system: { title: 'Solar systems', subtitle: 'Central star of each main subject' },
+  planet: { title: 'Planets', subtitle: 'Specific topics inside a system' },
+  moon: { title: 'Moons', subtitle: 'Subtopics and detailed concepts' },
+  star: { title: 'Stars', subtitle: 'Connection and reference concepts' },
+};
+
+export const SKIN_OPTION_EN: Record<string, { name: string; description: string }> = {
+  solar_flare: { name: 'Golden Sun', description: 'Warm corona and amber plasma' },
+  blue_giant: { name: 'Blue Giant', description: 'Bright blue-white core' },
+  red_dwarf: { name: 'Red Dwarf', description: 'Soft ruby thermal glow' },
+  pulsar: { name: 'Pulsar', description: 'Polar jets and energy rings' },
+  terrestrial: { name: 'Terrestrial', description: 'Oceans, continents, and atmosphere' },
+  ringed_gas: { name: 'Ringed', description: 'Planet with tilted rings' },
+  gas_storm: { name: 'Gas Giant', description: 'Atmospheric bands and storm' },
+  ice_world: { name: 'Ice World', description: 'Crystalline polar surface' },
+  cratered: { name: 'Cratered', description: 'Silver terrain with craters' },
+  crescent: { name: 'Crescent', description: 'Lunar phase with side shadow' },
+  volcanic: { name: 'Volcanic', description: 'Dark crust and magma veins' },
+  icy_europa: { name: 'Glacial', description: 'Pale ice with fine fissures' },
+  radiant: { name: 'Radiant', description: 'Crossed rays and star glow' },
+  supernova: { name: 'Supernova', description: 'Expanding shockwave ring' },
+  diamond: { name: 'Crystal', description: 'Luminous geometric facets' },
+  classic: { name: 'Classic', description: 'Minimalist dark disc' },
+};
+
+export const SCORE_FONT_STYLE_EN: Record<string, string> = {
+  ibm_plex_mono: 'Technical',
+  space_grotesk: 'Space',
+  orbitron: 'Sci-Fi',
+  plus_jakarta: 'Clean',
+  cinzel: 'Classic',
+  bebas_neue: 'Compact',
+};
+

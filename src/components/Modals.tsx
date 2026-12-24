@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import type { Galaxy, KnowledgeNode, NodeType, UniverseData } from '../types/nexus';
 import { buildNodeDeletionPlan } from '../engine/dbUtils';
+import { getNodeTypeLabel, useI18n } from '../i18n';
 
 const GALAXY_COLORS = [
-  { label: 'Azul Celeste', value: '#38BDF8' },
-  { label: 'Esmeralda', value: '#34D399' },
-  { label: 'Violeta', value: '#A78BFA' },
-  { label: 'Âmbar', value: '#F59E0B' },
-  { label: 'Coral', value: '#FB7185' },
-  { label: 'Turquesa', value: '#2DD4BF' },
+  { pt: 'Azul Celeste', en: 'Sky Blue', value: '#38BDF8' },
+  { pt: 'Esmeralda', en: 'Emerald', value: '#34D399' },
+  { pt: 'Violeta', en: 'Violet', value: '#A78BFA' },
+  { pt: 'Âmbar', en: 'Amber', value: '#F59E0B' },
+  { pt: 'Coral', en: 'Coral', value: '#FB7185' },
+  { pt: 'Turquesa', en: 'Teal', value: '#2DD4BF' },
 ];
 
 interface CreateGalaxyModalProps {
@@ -18,6 +19,7 @@ interface CreateGalaxyModalProps {
 }
 
 export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps) {
+  const { tr } = useI18n();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(GALAXY_COLORS[0].value);
@@ -27,7 +29,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Informe o nome da galáxia.');
+      setError(tr('Informe o nome da galáxia.', 'Enter the galaxy name.'));
       return;
     }
     onCreate({ name: trimmed, description: description.trim(), color });
@@ -47,12 +49,12 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
       <div className="animate-modal-in w-full max-w-md rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-galaxy-title" className="text-lg font-semibold text-[#E6EDF7]">
-            Nova galáxia
+            {tr('Nova galáxia', 'New galaxy')}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar janela"
+            aria-label={tr('Fechar janela', 'Close dialog')}
             className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <X className="h-4 w-4" />
@@ -62,7 +64,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="galaxy-name" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-              Nome da área
+              {tr('Nome da área', 'Area name')}
             </label>
             <input
               id="galaxy-name"
@@ -73,7 +75,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="Ex: Física, Economia, Música..."
+              placeholder={tr('Ex: Física, Economia, Música...', 'E.g.: Physics, Economics, Music...')}
               className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
             {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
@@ -81,38 +83,46 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
 
           <div>
             <label htmlFor="galaxy-desc" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-              Descrição
+              {tr('Descrição', 'Description')}
             </label>
             <textarea
               id="galaxy-desc"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Quais temas pertencem a esta galáxia?"
+              placeholder={tr(
+                'Quais temas pertencem a esta galáxia?',
+                'Which topics belong to this galaxy?'
+              )}
               className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
 
           <div>
-            <span className="mb-2 block text-xs font-medium text-[#CBD5E1]">Cor da região</span>
+            <span className="mb-2 block text-xs font-medium text-[#CBD5E1]">
+              {tr('Cor da região', 'Region color')}
+            </span>
             <div className="flex flex-wrap gap-2">
-              {GALAXY_COLORS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setColor(c.value)}
-                  aria-label={c.label}
-                  aria-pressed={color === c.value}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
-                    color === c.value
-                      ? 'border-sky-400 bg-[var(--nexus-elevated)] text-[#E6EDF7]'
-                      : 'border-[var(--nexus-border)] bg-[var(--nexus-bg)] text-[#94A3B8] hover:text-[#E6EDF7]'
-                  }`}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.value }} />
-                  {c.label}
-                </button>
-              ))}
+              {GALAXY_COLORS.map((c) => {
+                const label = tr(c.pt, c.en);
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setColor(c.value)}
+                    aria-label={label}
+                    aria-pressed={color === c.value}
+                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
+                      color === c.value
+                        ? 'border-sky-400 bg-[var(--nexus-elevated)] text-[#E6EDF7]'
+                        : 'border-[var(--nexus-border)] bg-[var(--nexus-bg)] text-[#94A3B8] hover:text-[#E6EDF7]'
+                    }`}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.value }} />
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -122,13 +132,13 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
               onClick={onClose}
               className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
             <button
               type="submit"
               className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
-              Criar galáxia
+              {tr('Criar galáxia', 'Create galaxy')}
             </button>
           </div>
         </form>
@@ -166,6 +176,7 @@ export function CreateNodeModal({
   onClose,
   onCreate,
 }: CreateNodeModalProps) {
+  const { tr } = useI18n();
   const initialGalaxy = defaultGalaxyId || galaxies[0]?.id || '';
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -182,11 +193,11 @@ export function CreateNodeModal({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Informe o nome do conhecimento.');
+      setError(tr('Informe o nome do conhecimento.', 'Enter the knowledge topic name.'));
       return;
     }
     if (!galaxyId) {
-      setError('Selecione uma galáxia.');
+      setError(tr('Selecione uma galáxia.', 'Select a galaxy.'));
       return;
     }
     const tags = tagsRaw
@@ -200,7 +211,10 @@ export function CreateNodeModal({
       galaxyId,
       parentId: parentId || null,
       nodeType,
-      category: category.trim() || galaxies.find((g) => g.id === galaxyId)?.name || 'Geral',
+      category:
+        category.trim() ||
+        galaxies.find((g) => g.id === galaxyId)?.name ||
+        tr('Geral', 'General'),
       tags,
       positionX: defaultPosition?.x,
       positionY: defaultPosition?.y,
@@ -221,12 +235,12 @@ export function CreateNodeModal({
       <div className="animate-modal-in w-full max-w-lg rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-node-title" className="text-lg font-semibold text-[#E6EDF7]">
-            Novo conhecimento
+            {tr('Novo conhecimento', 'New knowledge')}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar janela"
+            aria-label={tr('Fechar janela', 'Close dialog')}
             className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <X className="h-4 w-4" />
@@ -236,7 +250,7 @@ export function CreateNodeModal({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="node-name" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-              Nome do tópico
+              {tr('Nome do tópico', 'Topic name')}
             </label>
             <input
               id="node-name"
@@ -247,7 +261,10 @@ export function CreateNodeModal({
                 setName(e.target.value);
                 if (error) setError('');
               }}
-              placeholder="Ex: Termodinâmica, Redes CNN, Mitose..."
+              placeholder={tr(
+                'Ex: Termodinâmica, Redes CNN, Mitose...',
+                'E.g.: Thermodynamics, CNNs, Mitosis...'
+              )}
               className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
             {error && <p className="mt-1.5 text-xs text-rose-400">{error}</p>}
@@ -256,7 +273,7 @@ export function CreateNodeModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="node-galaxy" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                Galáxia
+                {tr('Galáxia', 'Galaxy')}
               </label>
               <select
                 id="node-galaxy"
@@ -277,7 +294,7 @@ export function CreateNodeModal({
 
             <div>
               <label htmlFor="node-type" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                Nível espacial
+                {tr('Nível espacial', 'Spatial level')}
               </label>
               <select
                 id="node-type"
@@ -285,10 +302,10 @@ export function CreateNodeModal({
                 onChange={(e) => setNodeType(e.target.value as NodeType)}
                 className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
-                <option value="system">Sistema solar (assunto central)</option>
-                <option value="planet">Planeta (tópico específico)</option>
-                <option value="moon">Lua (subtópico ou conceito)</option>
-                <option value="star">Estrela (conceito transversal)</option>
+                <option value="system">{tr('Sistema solar (assunto central)', 'Solar system (core subject)')}</option>
+                <option value="planet">{tr('Planeta (tópico específico)', 'Planet (specific topic)')}</option>
+                <option value="moon">{tr('Lua (subtópico ou conceito)', 'Moon (subtopic or concept)')}</option>
+                <option value="star">{tr('Estrela (conceito transversal)', 'Star (cross-cutting concept)')}</option>
               </select>
             </div>
           </div>
@@ -296,7 +313,7 @@ export function CreateNodeModal({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="node-parent" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                Dentro de (opcional)
+                {tr('Dentro de (opcional)', 'Inside (optional)')}
               </label>
               <select
                 id="node-parent"
@@ -304,7 +321,7 @@ export function CreateNodeModal({
                 onChange={(e) => setParentId(e.target.value)}
                 className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
-                <option value="">Nenhum (raiz da galáxia)</option>
+                <option value="">{tr('Nenhum (raiz da galáxia)', 'None (galaxy root)')}</option>
                 {availableParents.map((n) => (
                   <option key={n.id} value={n.id}>
                     {n.name}
@@ -315,14 +332,14 @@ export function CreateNodeModal({
 
             <div>
               <label htmlFor="node-category" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-                Categoria
+                {tr('Categoria', 'Category')}
               </label>
               <input
                 id="node-category"
                 type="text"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                placeholder="Ex: Deep Learning"
+                placeholder={tr('Ex: Deep Learning', 'E.g.: Deep Learning')}
                 className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
               />
             </div>
@@ -330,28 +347,28 @@ export function CreateNodeModal({
 
           <div>
             <label htmlFor="node-desc" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-              Descrição breve
+              {tr('Descrição breve', 'Short description')}
             </label>
             <textarea
               id="node-desc"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Resumo do conceito principal..."
+              placeholder={tr('Resumo do conceito principal...', 'Summary of the main concept...')}
               className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
 
           <div>
             <label htmlFor="node-tags" className="mb-1.5 block text-xs font-medium text-[#CBD5E1]">
-              Tags (separadas por vírgula)
+              {tr('Tags (separadas por vírgula)', 'Tags (comma-separated)')}
             </label>
             <input
               id="node-tags"
               type="text"
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
-              placeholder="Ex: matemática, prova, base"
+              placeholder={tr('Ex: matemática, prova, base', 'E.g.: math, exam, fundamentals')}
               className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
             />
           </div>
@@ -362,13 +379,13 @@ export function CreateNodeModal({
               onClick={onClose}
               className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
-              Cancelar
+              {tr('Cancelar', 'Cancel')}
             </button>
             <button
               type="submit"
               className="rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
-              Criar círculo
+              {tr('Criar círculo', 'Create topic')}
             </button>
           </div>
         </form>
@@ -376,13 +393,6 @@ export function CreateNodeModal({
     </div>
   );
 }
-
-const NODE_TYPE_LABELS_PT: Record<NodeType, string> = {
-  system: 'Sistema solar',
-  planet: 'Planeta',
-  moon: 'Lua',
-  star: 'Estrela',
-};
 
 interface DeleteNodeModalProps {
   universe: UniverseData;
@@ -397,6 +407,8 @@ export function DeleteNodeModal({
   onClose,
   onConfirm,
 }: DeleteNodeModalProps) {
+  const { language, tr } = useI18n();
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -463,17 +475,20 @@ export function DeleteNodeModal({
             </span>
             <div>
               <h2 id="delete-node-title" className="text-base font-semibold text-[#E6EDF7]">
-                Excluir astro definitivamente?
+                {tr('Excluir astro definitivamente?', 'Permanently delete this body?')}
               </h2>
               <p id="delete-node-desc" className="mt-0.5 text-xs text-[#94A3B8]">
-                Esta ação é permanente e não poderá ser desfeita depois.
+                {tr(
+                  'Esta ação é permanente e não poderá ser desfeita depois.',
+                  'This action is permanent and cannot be undone.'
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cancelar exclusão"
+            aria-label={tr('Cancelar exclusão', 'Cancel deletion')}
             className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <X className="h-4 w-4" />
@@ -495,59 +510,73 @@ export function DeleteNodeModal({
                   {target.name}
                 </div>
                 <div className="text-[11px] text-[#94A3B8]">
-                  {galaxy?.name ?? 'Universo'} · {NODE_TYPE_LABELS_PT[target.nodeType]}
+                  {galaxy?.name ?? tr('Universo', 'Universe')} ·{' '}
+                  {getNodeTypeLabel(target.nodeType, language)}
                 </div>
               </div>
             </div>
-            <span className="shrink-0 font-medium text-rose-400">Será excluído</span>
+            <span className="shrink-0 font-medium text-rose-400">
+              {tr('Será excluído', 'Will be deleted')}
+            </span>
           </div>
 
           {/* Dados removidos permanentemente */}
           <div className="rounded-lg border border-rose-500/25 bg-rose-500/8 p-3.5">
             <h3 className="font-semibold text-rose-200">
-              Será removido permanentemente
+              {tr('Será removido permanentemente', 'Will be permanently removed')}
             </h3>
             {hasPermanentData ? (
               <ul className="mt-2 space-y-1.5 text-[#CBD5E1] tabular-nums">
                 {hasNoteText && (
-                  <li>• As anotações de texto salvas neste astro</li>
+                  <li>
+                    • {tr('As anotações de texto salvas neste astro', 'Text notes saved in this topic')}
+                  </li>
                 )}
                 {plan.removedQuestionIds.length > 0 && (
                   <li>
                     • <strong className="text-[#E6EDF7]">{plan.removedQuestionIds.length}</strong>{' '}
                     {plan.removedQuestionIds.length === 1
-                      ? 'pergunta cadastrada e seu agendamento FSRS'
-                      : 'perguntas cadastradas e seus agendamentos FSRS'}
+                      ? tr(
+                          'pergunta cadastrada e seu agendamento FSRS',
+                          'question and its FSRS schedule'
+                        )
+                      : tr(
+                          'perguntas cadastradas e seus agendamentos FSRS',
+                          'questions and their FSRS schedules'
+                        )}
                   </li>
                 )}
                 {plan.removedHistoryIds.length > 0 && (
                   <li>
                     • <strong className="text-[#E6EDF7]">{plan.removedHistoryIds.length}</strong>{' '}
                     {plan.removedHistoryIds.length === 1
-                      ? 'registro no histórico de revisões'
-                      : 'registros no histórico de revisões'}
+                      ? tr('registro no histórico de revisões', 'review history entry')
+                      : tr('registros no histórico de revisões', 'review history entries')}
                   </li>
                 )}
                 {plan.removedAttachmentIds.length > 0 && (
                   <li>
                     • <strong className="text-[#E6EDF7]">{plan.removedAttachmentIds.length}</strong>{' '}
                     {plan.removedAttachmentIds.length === 1
-                      ? 'anexo salvo (PDF, imagem ou arquivo)'
-                      : 'anexos salvos (PDFs, imagens ou arquivos)'}
+                      ? tr('anexo salvo (PDF, imagem ou arquivo)', 'saved attachment (PDF, image, or file)')
+                      : tr('anexos salvos (PDFs, imagens ou arquivos)', 'saved attachments (PDFs, images, or files)')}
                   </li>
                 )}
                 {plan.removedConnectionIds.length > 0 && (
                   <li>
                     • <strong className="text-[#E6EDF7]">{plan.removedConnectionIds.length}</strong>{' '}
                     {plan.removedConnectionIds.length === 1
-                      ? 'linha de conexão será desfeita'
-                      : 'linhas de conexão serão desfeitas'}
+                      ? tr('linha de conexão será desfeita', 'connection line will be removed')
+                      : tr('linhas de conexão serão desfeitas', 'connection lines will be removed')}
                   </li>
                 )}
               </ul>
             ) : (
               <p className="mt-1.5 text-[#94A3B8]">
-                Apenas este astro (sem perguntas, anotações, anexos ou conexões vinculadas).
+                {tr(
+                  'Apenas este astro (sem perguntas, anotações, anexos ou conexões vinculadas).',
+                  'Only this topic (no linked questions, notes, attachments, or connections).'
+                )}
               </p>
             )}
           </div>
@@ -556,10 +585,16 @@ export function DeleteNodeModal({
           {affectedConnectedNodes.length > 0 && (
             <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)]/55 p-3.5">
               <h3 className="font-semibold text-[#E6EDF7] tabular-nums">
-                Astros com conexão afetada ({affectedConnectedNodes.length})
+                {tr(
+                  `Astros com conexão afetada (${affectedConnectedNodes.length})`,
+                  `Connected bodies affected (${affectedConnectedNodes.length})`
+                )}
               </h3>
               <p className="mt-0.5 text-[11px] text-[#94A3B8]">
-                Estes astros permanecem no universo, mas perderão a linha ligada a "{target.name}".
+                {tr(
+                  `Estes astros permanecem no universo, mas perderão a linha ligada a "${target.name}".`,
+                  `These bodies stay in your universe, but will lose their link to "${target.name}".`
+                )}
               </p>
               <ul className="mt-2 max-h-28 divide-y divide-[var(--nexus-border)] overflow-y-auto">
                 {affectedConnectedNodes.map((other) => {
@@ -578,7 +613,7 @@ export function DeleteNodeModal({
                         <span className="truncate">{other.name}</span>
                       </span>
                       <span className="shrink-0 text-[11px] text-[#64748B]">
-                        {NODE_TYPE_LABELS_PT[other.nodeType]}
+                        {getNodeTypeLabel(other.nodeType, language)}
                       </span>
                     </li>
                   );
@@ -591,18 +626,37 @@ export function DeleteNodeModal({
           {plan.reparentedChildren.length > 0 && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3.5">
               <h3 className="font-semibold text-amber-200 tabular-nums">
-                Subtópicos afetados ({plan.reparentedChildren.length})
+                {tr(
+                  `Subtópicos afetados (${plan.reparentedChildren.length})`,
+                  `Affected subtopics (${plan.reparentedChildren.length})`
+                )}
               </h3>
               <p className="mt-0.5 text-[11px] text-[#CBD5E1]">
-                Eles <strong>não serão excluídos</strong>: serão movidos automaticamente para{' '}
-                {parentNode ? (
-                  <strong className="text-[#E6EDF7]">"{parentNode.name}"</strong>
+                {language === 'en' ? (
+                  <>
+                    They <strong>will not be deleted</strong>: they will be moved automatically to{' '}
+                    {parentNode ? (
+                      <strong className="text-[#E6EDF7]">"{parentNode.name}"</strong>
+                    ) : (
+                      <strong className="text-[#E6EDF7]">
+                        the root level of {galaxy?.name ?? 'their galaxy'}
+                      </strong>
+                    )}
+                    .
+                  </>
                 ) : (
-                  <strong className="text-[#E6EDF7]">
-                    o nível principal de {galaxy?.name ?? 'sua galáxia'}
-                  </strong>
+                  <>
+                    Eles <strong>não serão excluídos</strong>: serão movidos automaticamente para{' '}
+                    {parentNode ? (
+                      <strong className="text-[#E6EDF7]">"{parentNode.name}"</strong>
+                    ) : (
+                      <strong className="text-[#E6EDF7]">
+                        o nível principal de {galaxy?.name ?? 'sua galáxia'}
+                      </strong>
+                    )}
+                    .
+                  </>
                 )}
-                .
               </p>
               <ul className="mt-2 max-h-28 divide-y divide-amber-500/15 overflow-y-auto">
                 {plan.reparentedChildren.map((child) => (
@@ -612,7 +666,7 @@ export function DeleteNodeModal({
                   >
                     <span className="truncate text-[#E6EDF7]">{child.name}</span>
                     <span className="shrink-0 text-[11px] text-amber-200/80">
-                      {NODE_TYPE_LABELS_PT[child.nodeType]}
+                      {getNodeTypeLabel(child.nodeType, language)}
                     </span>
                   </li>
                 ))}
@@ -629,7 +683,7 @@ export function DeleteNodeModal({
             onClick={onClose}
             className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
-            Cancelar
+            {tr('Cancelar', 'Cancel')}
           </button>
           <button
             type="button"
@@ -640,7 +694,7 @@ export function DeleteNodeModal({
             className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Excluir definitivamente
+            {tr('Excluir definitivamente', 'Delete permanently')}
           </button>
         </div>
       </div>

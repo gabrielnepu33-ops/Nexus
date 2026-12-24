@@ -17,6 +17,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { NoteAttachment } from '../types/nexus';
 import { formatBytes } from '../engine/dbUtils';
+import { useI18n } from '../i18n';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -48,6 +49,7 @@ export function AttachmentViewerModal({
   initialIndex,
   onClose,
 }: AttachmentViewerModalProps) {
+  const { tr } = useI18n();
   const safeInitial = Math.max(0, Math.min(items.length - 1, initialIndex));
   const [activeIndex, setActiveIndex] = useState(safeInitial);
   const [zoom, setZoom] = useState<number>(1);
@@ -107,7 +109,12 @@ export function AttachmentViewerModal({
       try {
         const response = await fetch(current.dataUrl);
         if (!response.ok) {
-          throw new Error('Não foi possível acessar o arquivo salvo localmente.');
+          throw new Error(
+            tr(
+              'Não foi possível acessar o arquivo salvo localmente.',
+              'Could not access the locally saved file.'
+            )
+          );
         }
         const buffer = await response.arrayBuffer();
         loadingTask = pdfjsLib.getDocument({ data: buffer });
@@ -125,7 +132,10 @@ export function AttachmentViewerModal({
         const message =
           err instanceof Error && err.message
             ? err.message
-            : 'Não foi possível abrir este PDF no leitor interno.';
+            : tr(
+                'Não foi possível abrir este PDF no leitor interno.',
+                'Could not open this PDF in the built-in reader.'
+              );
         setPdfError(message);
       } finally {
         if (!cancelled) setLoadingPdf(false);
@@ -210,7 +220,9 @@ export function AttachmentViewerModal({
           return;
         }
         if (!cancelled) {
-          setPdfError('Falha ao renderizar esta página do PDF.');
+          setPdfError(
+            tr('Falha ao renderizar esta página do PDF.', 'Failed to render this PDF page.')
+          );
         }
       } finally {
         if (!cancelled) setRenderingPage(false);
@@ -313,7 +325,7 @@ export function AttachmentViewerModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Leitor: ${current.name}`}
+      aria-label={tr(`Leitor: ${current.name}`, `Reader: ${current.name}`)}
       className="animate-modal-backdrop fixed inset-0 z-[90] flex flex-col bg-[#05070B]/94 backdrop-blur-md"
     >
       {/* Barra superior do leitor */}
@@ -327,9 +339,13 @@ export function AttachmentViewerModal({
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-[#E6EDF7]">{current.name}</h2>
             <p className="text-[11px] text-[#94A3B8] tabular-nums">
-              {isPdf ? 'PDF' : 'Imagem'}
+              {isPdf ? 'PDF' : tr('Imagem', 'Image')}
               {current.sizeBytes > 0 ? ` · ${formatBytes(current.sizeBytes)}` : ''}
-              {isPdf && numPages > 0 ? ` · ${numPages} ${numPages === 1 ? 'página' : 'páginas'}` : ''}
+              {isPdf && numPages > 0
+                ? ` · ${numPages} ${
+                    numPages === 1 ? tr('página', 'page') : tr('páginas', 'pages')
+                  }`
+                : ''}
             </p>
           </div>
         </div>
@@ -341,8 +357,8 @@ export function AttachmentViewerModal({
               <button
                 type="button"
                 onClick={handlePrevItem}
-                aria-label="Material anterior"
-                title="Material anterior"
+                aria-label={tr('Material anterior', 'Previous file')}
+                title={tr('Material anterior', 'Previous file')}
                 className="flex h-8 w-8 items-center justify-center rounded-l-lg text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -353,8 +369,8 @@ export function AttachmentViewerModal({
               <button
                 type="button"
                 onClick={handleNextItem}
-                aria-label="Próximo material"
-                title="Próximo material"
+                aria-label={tr('Próximo material', 'Next file')}
+                title={tr('Próximo material', 'Next file')}
                 className="flex h-8 w-8 items-center justify-center rounded-r-lg text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -366,8 +382,8 @@ export function AttachmentViewerModal({
             <button
               type="button"
               onClick={handleZoomOut}
-              aria-label="Reduzir zoom"
-              title="Reduzir zoom (-)"
+              aria-label={tr('Reduzir zoom', 'Zoom out')}
+              title={tr('Reduzir zoom (-)', 'Zoom out (-)')}
               className="flex h-8 w-8 items-center justify-center rounded-l-lg text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -375,16 +391,16 @@ export function AttachmentViewerModal({
             <button
               type="button"
               onClick={handleResetFit}
-              title="Ajustar à janela"
+              title={tr('Ajustar à janela', 'Fit to window')}
               className="h-8 min-w-[56px] px-2 font-mono text-[11px] text-[#CBD5E1] tabular-nums hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
             >
-              {fitMode ? 'Ajustar' : `${Math.round(zoom * 100)}%`}
+              {fitMode ? tr('Ajustar', 'Fit') : `${Math.round(zoom * 100)}%`}
             </button>
             <button
               type="button"
               onClick={handleZoomIn}
-              aria-label="Aumentar zoom"
-              title="Aumentar zoom (+)"
+              aria-label={tr('Aumentar zoom', 'Zoom in')}
+              title={tr('Aumentar zoom (+)', 'Zoom in (+)')}
               className="flex h-8 w-8 items-center justify-center rounded-r-lg text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -394,8 +410,8 @@ export function AttachmentViewerModal({
           <button
             type="button"
             onClick={handleResetFit}
-            aria-label="Ajustar à tela"
-            title="Ajustar à tela"
+            aria-label={tr('Ajustar à tela', 'Fit to screen')}
+            title={tr('Ajustar à tela', 'Fit to screen')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] md:hidden"
           >
             <Maximize2 className="h-3.5 w-3.5" />
@@ -404,8 +420,8 @@ export function AttachmentViewerModal({
           <button
             type="button"
             onClick={handleRotate}
-            aria-label="Girar 90 graus"
-            title="Girar 90°"
+            aria-label={tr('Girar 90 graus', 'Rotate 90 degrees')}
+            title={tr('Girar 90°', 'Rotate 90°')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <RotateCw className="h-3.5 w-3.5" />
@@ -414,8 +430,8 @@ export function AttachmentViewerModal({
           <a
             href={current.dataUrl}
             download={current.name}
-            aria-label="Baixar arquivo"
-            title="Baixar cópia"
+            aria-label={tr('Baixar arquivo', 'Download file')}
+            title={tr('Baixar cópia', 'Download copy')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
           >
             <Download className="h-3.5 w-3.5" />
@@ -424,8 +440,8 @@ export function AttachmentViewerModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar leitor"
-            title="Fechar (Esc)"
+            aria-label={tr('Fechar leitor', 'Close reader')}
+            title={tr('Fechar (Esc)', 'Close (Esc)')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-elevated)] text-[#E6EDF7] hover:bg-[#253249]"
           >
             <X className="h-4 w-4" />
@@ -445,13 +461,13 @@ export function AttachmentViewerModal({
           loadingPdf ? (
             <div className="flex flex-col items-center gap-3 text-sm text-[#94A3B8]">
               <Loader2 className="h-6 w-6 animate-spin text-[var(--nexus-accent)]" />
-              <span>Abrindo PDF...</span>
+              <span>{tr('Abrindo PDF...', 'Opening PDF...')}</span>
             </div>
           ) : pdfError ? (
             <div className="animate-modal-in max-w-md rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-6 text-center">
               <FileText className="mx-auto mb-3 h-7 w-7 text-amber-300" />
               <p className="text-sm font-semibold text-[#E6EDF7]">
-                Não foi possível exibir o PDF aqui
+                {tr('Não foi possível exibir o PDF aqui', 'Unable to preview PDF here')}
               </p>
               <p className="mt-1.5 text-xs text-[#94A3B8]">{pdfError}</p>
               <a
@@ -460,7 +476,7 @@ export function AttachmentViewerModal({
                 className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)]"
               >
                 <Download className="h-3.5 w-3.5" />
-                Baixar PDF
+                {tr('Baixar PDF', 'Download PDF')}
               </a>
             </div>
           ) : (
@@ -468,7 +484,10 @@ export function AttachmentViewerModal({
               <canvas
                 ref={canvasRef}
                 className="block rounded bg-white shadow-2xl"
-                aria-label={`Página ${pageNumber} de ${current.name}`}
+                aria-label={tr(
+                  `Página ${pageNumber} de ${current.name}`,
+                  `Page ${pageNumber} of ${current.name}`
+                )}
               />
               {renderingPage && (
                 <div className="pointer-events-none absolute top-3 right-3 rounded-md bg-black/65 p-1.5 text-white">
@@ -504,15 +523,15 @@ export function AttachmentViewerModal({
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-            Anterior
+            {tr('Anterior', 'Previous')}
           </button>
 
           <div className="flex items-center gap-2 text-[#94A3B8] tabular-nums">
-            <span>Página</span>
+            <span>{tr('Página', 'Page')}</span>
             <input
               type="text"
               inputMode="numeric"
-              aria-label="Número da página"
+              aria-label={tr('Número da página', 'Page number')}
               value={pageInput}
               onChange={(e) => setPageInput(e.target.value)}
               onBlur={handleCommitPageInput}
@@ -521,7 +540,7 @@ export function AttachmentViewerModal({
               }}
               className="h-7 w-12 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-center font-mono text-xs text-[#E6EDF7] tabular-nums"
             />
-            <span>de {numPages}</span>
+            <span>{tr(`de ${numPages}`, `of ${numPages}`)}</span>
           </div>
 
           <button
@@ -530,7 +549,7 @@ export function AttachmentViewerModal({
             onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Próxima
+            {tr('Próxima', 'Next')}
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>

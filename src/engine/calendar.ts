@@ -22,9 +22,26 @@ export const MONTH_NAMES_PT = [
   'Dezembro',
 ] as const;
 
+export const MONTH_NAMES_EN = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
 export const WEEKDAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
+export const WEEKDAY_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export const WEEKDAY_MIN_PT = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] as const;
+export const WEEKDAY_MIN_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -99,22 +116,24 @@ export function parseLocalDateKey(key: string): Date | null {
 }
 
 /**
- * Formata uma chave 'YYYY-MM-DD' para exibição amigável em português (ex.: '24/12/2026').
+ * Formata uma chave 'YYYY-MM-DD' para exibição amigável ('24/12/2026' ou '12/24/2026').
  */
-export function formatShortDateKey(key: string): string {
+export function formatShortDateKey(key: string, language: 'pt-BR' | 'en' = 'pt-BR'): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!match) return key;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  return language === 'en'
+    ? `${match[2]}/${match[3]}/${match[1]}`
+    : `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 /**
- * Formata uma chave 'YYYY-MM-DD' por extenso em português (ex.: 'Quinta-feira, 24 de dezembro de 2026').
+ * Formata uma chave 'YYYY-MM-DD' por extenso no idioma selecionado.
  */
-export function formatFullDateKey(key: string): string {
+export function formatFullDateKey(key: string, language: 'pt-BR' | 'en' = 'pt-BR'): string {
   const date = parseLocalDateKey(key);
   if (!date) return key;
   try {
-    const formatted = new Intl.DateTimeFormat('pt-BR', {
+    const formatted = new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'pt-BR', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -122,7 +141,7 @@ export function formatFullDateKey(key: string): string {
     }).format(date);
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
   } catch {
-    return formatShortDateKey(key);
+    return formatShortDateKey(key, language);
   }
 }
 

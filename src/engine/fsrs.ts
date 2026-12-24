@@ -147,7 +147,8 @@ export function isQuestionDue(state: LearningState | undefined, now: Date = new 
   return dueMs <= now.getTime();
 }
 
-export function formatIntervalLabel(intervalDays: number): string {
+export function formatIntervalLabel(intervalDays: number, language: 'pt-BR' | 'en' = 'pt-BR'): string {
+  const isEn = language === 'en';
   if (intervalDays < 1 / 24) {
     const mins = Math.max(1, Math.round(intervalDays * 24 * 60));
     return `${mins} min`;
@@ -158,25 +159,29 @@ export function formatIntervalLabel(intervalDays: number): string {
   }
   if (intervalDays < 30) {
     const days = Math.round(intervalDays);
+    if (isEn) return days === 1 ? '1 day' : `${days} days`;
     return days === 1 ? '1 dia' : `${days} dias`;
   }
   if (intervalDays < 365) {
     const months = Math.max(1, Math.round(intervalDays / 30));
+    if (isEn) return months === 1 ? '1 mo' : `${months} mos`;
     return months === 1 ? '1 mês' : `${months} meses`;
   }
   const years = Math.round((intervalDays / 365) * 10) / 10;
+  if (isEn) return years === 1 ? '1 yr' : `${years} yrs`;
   return years === 1 ? '1 ano' : `${String(years).replace('.', ',')} anos`;
 }
 
 export function previewRatingIntervals(
   prevState: LearningState | undefined,
   questionId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  language: 'pt-BR' | 'en' = 'pt-BR'
 ): Record<ReviewRating, string> {
   return {
-    1: formatIntervalLabel(scheduleReview(prevState, questionId, 1, now).intervalDays),
-    2: formatIntervalLabel(scheduleReview(prevState, questionId, 2, now).intervalDays),
-    3: formatIntervalLabel(scheduleReview(prevState, questionId, 3, now).intervalDays),
-    4: formatIntervalLabel(scheduleReview(prevState, questionId, 4, now).intervalDays),
+    1: formatIntervalLabel(scheduleReview(prevState, questionId, 1, now).intervalDays, language),
+    2: formatIntervalLabel(scheduleReview(prevState, questionId, 2, now).intervalDays, language),
+    3: formatIntervalLabel(scheduleReview(prevState, questionId, 3, now).intervalDays, language),
+    4: formatIntervalLabel(scheduleReview(prevState, questionId, 4, now).intervalDays, language),
   };
 }

@@ -92,6 +92,7 @@ import { DiagnosticsScreen } from './components/DiagnosticsScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { CreateGalaxyModal, CreateNodeModal, DeleteNodeModal } from './components/Modals';
 import { ConnectionPopover } from './components/ConnectionPopover';
+import { I18nProvider } from './i18n';
 
 export default function App() {
   const [universe, setUniverse] = useState<UniverseData>(() => createSeedUniverse());
@@ -133,6 +134,13 @@ export default function App() {
   const cameraSeqRef = useRef(0);
   const [targetCamera, setTargetCamera] = useState<{ camera: CameraState; seq: number } | null>(null);
 
+  const langRef = useRef(appearance.language);
+  useEffect(() => {
+    langRef.current = appearance.language;
+  }, [appearance.language]);
+
+  const trApp = useCallback((pt: string, en: string) => (langRef.current === 'en' ? en : pt), []);
+
   const notify = useCallback((message: string) => {
     setToast(message);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -170,18 +178,27 @@ export default function App() {
         setDbReady(true);
         await refreshStorageHealth();
         if (migratedFromLocalStorage) {
-          notify('Seus dados foram migrados automaticamente para o banco local (IndexedDB).');
+          notify(
+            loadedAppearance.language === 'en'
+              ? 'Your data was automatically migrated to the local database (IndexedDB).'
+              : 'Seus dados foram migrados automaticamente para o banco local (IndexedDB).'
+          );
         }
       } catch {
         if (!active) return;
         setDbReady(true);
-        notify('Não foi possível abrir o IndexedDB; usando sessão temporária em memória.');
+        notify(
+          trApp(
+            'Não foi possível abrir o IndexedDB; usando sessão temporária em memória.',
+            'Could not open IndexedDB; using a temporary in-memory session.'
+          )
+        );
       }
     })();
     return () => {
       active = false;
     };
-  }, [notify, refreshStorageHealth]);
+  }, [notify, refreshStorageHealth, trApp]);
 
   // Detecta shell desktop nativo (Electron) sem afetar o modo navegador
   useEffect(() => {
@@ -213,9 +230,14 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [desktopInfo, dbReady, universe]);
 
-  // Sincroniza paleta e cores escolhidas com as variáveis CSS globais
+  // Sincroniza paleta, cores e idioma com variáveis CSS globais e documento HTML
   useEffect(() => {
     applyThemeCssVariables(appearance);
+    document.documentElement.lang = appearance.language === 'en' ? 'en' : 'pt-BR';
+    document.title =
+      appearance.language === 'en'
+        ? 'NEXUS — Universe of Knowledge'
+        : 'NEXUS — Universo de Conhecimento';
   }, [appearance]);
 
   // Atualiza métricas de espaço ao abrir Diagnóstico
@@ -251,7 +273,7 @@ export default function App() {
           void dbSaveAppearanceSettings(next);
           return next;
         });
-        notify('Painéis do universo restaurados.');
+        notify(trApp('Painéis do universo restaurados.', 'Universe panels restored.'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -265,6 +287,7 @@ export default function App() {
     appearance.cinematic.enabled,
     appearance.cinematic.hideHud,
     notify,
+    trApp,
   ]);
 
   // Cálculo derivado de domínio e FSRS
@@ -377,7 +400,9 @@ export default function App() {
     void dbPutGalaxy(newGalaxy);
     setActiveScreen('universe');
     animateCameraTo({ x: centerX, y: centerY, zoom: 0.85 });
-    notify(`Galáxia "${input.name}" criada.`);
+    notify(
+      trApp(`Galáxia "${input.name}" criada.`, `Galaxy "${input.name}" created.`)
+    );
   };
 
   const handleCreateNode = (input: {
@@ -456,7 +481,9 @@ export default function App() {
       y: posY,
       zoom: nextZoom,
     });
-    notify(`Círculo "${input.name}" adicionado.`);
+    notify(
+      trApp(`Círculo "${input.name}" adicionado.`, `Node "${input.name}" added.`)
+    );
   };
 
   const handleMoveNodes = useCallback((updates: NodePositionUpdate[]) => {
@@ -557,7 +584,9 @@ export default function App() {
 
     setSelectedNodeId(null);
     setMultiSelectedIds((prev) => prev.filter((id) => id !== nodeId));
-    notify(`Círculo "${targetName}" removido.`);
+    notify(
+      trApp(`Círculo "${targetName}" removido.`, `Node "${targetName}" deleted.`)
+    );
   };
 
   const handleAddConnection = (
@@ -573,7 +602,12 @@ export default function App() {
         (c.sourceNodeId === targetId && c.targetNodeId === sourceId)
     );
     if (exists) {
-      notify('Estes dois círculos já estão conectados.');
+      notify(
+        trApp(
+          'Estes dois círculos já estão conectados.',
+          'These two nodes are already connected.'
+        )
+      );
       return null;
     }
     const newConn = {
@@ -588,7 +622,7 @@ export default function App() {
       connections: [...prev.connections, newConn],
     }));
     void dbPutConnection(newConn);
-    notify('Conexão criada entre os círculos.');
+    notify(trApp('Conexão criada entre os círculos.', 'Connection created between nodes.'));
     return newConn.id;
   };
 
@@ -629,7 +663,11 @@ export default function App() {
       connections: prev.connections.map((c) => (c.id === connectionId ? updated : c)),
     }));
     void dbPutConnection(updated);
-    notify(updated.label ? `Linha nomeada como "${updated.label}".` : 'Conexão atualizada.');
+    notify(
+      updated.label
+        ? trApp(`Linha nomeada como "${updated.label}".`, `Line labeled "${updated.label}".`)
+        : trApp('Conexão atualizada.', 'Connection updated.')
+    );
   };
 
   const handleDeleteConnection = (connectionId: string) => {
@@ -639,7 +677,7 @@ export default function App() {
     }));
     setSelectedConnectionId((prev) => (prev === connectionId ? null : prev));
     void dbDeleteConnection(connectionId);
-    notify('Linha de conexão removida.');
+    notify(trApp('Linha de conexão removida.', 'Connection line removed.'));
   };
 
   const handleSaveNote = (nodeId: string, entry: NoteEntry) => {
@@ -700,9 +738,19 @@ export default function App() {
         };
       });
       void refreshStorageHealth();
-      notify(`Anexo "${file.name}" salvo localmente.`);
+      notify(
+        trApp(
+          `Anexo "${file.name}" salvo localmente.`,
+          `Attachment "${file.name}" saved locally.`
+        )
+      );
     } catch {
-      notify('Erro ao salvar o anexo no banco local.');
+      notify(
+        trApp(
+          'Erro ao salvar o anexo no banco local.',
+          'Failed to save attachment to local database.'
+        )
+      );
     }
   };
 
@@ -774,11 +822,19 @@ export default function App() {
       if (uploadedImages.length > 0) void refreshStorageHealth();
       notify(
         uploadedImages.length > 0
-          ? 'Pergunta e imagem salvas no banco local.'
-          : 'Pergunta adicionada ao tópico.'
+          ? trApp(
+              'Pergunta e imagem salvas no banco local.',
+              'Question and image saved to local database.'
+            )
+          : trApp('Pergunta adicionada ao tópico.', 'Question added to topic.')
       );
     } catch {
-      notify('Erro ao salvar a pergunta e suas imagens.');
+      notify(
+        trApp(
+          'Erro ao salvar a pergunta e suas imagens.',
+          'Failed to save question and its images.'
+        )
+      );
     }
   };
 
@@ -815,9 +871,14 @@ export default function App() {
       if (uploadedImages.length > 0 || removedImageIds.length > 0) {
         void refreshStorageHealth();
       }
-      notify('Pergunta atualizada.');
+      notify(trApp('Pergunta atualizada.', 'Question updated.'));
     } catch {
-      notify('Erro ao atualizar as imagens da pergunta.');
+      notify(
+        trApp(
+          'Erro ao atualizar as imagens da pergunta.',
+          'Failed to update question images.'
+        )
+      );
     }
   };
 
@@ -895,9 +956,16 @@ export default function App() {
     ]);
     void dbPutLearningStates(nextStatesToSave);
 
+    const dateLabel = formatShortDateKey(targetDateKey, langRef.current);
     const qtyLabel =
-      uniqueIds.length === 1 ? '1 revisão movida' : `${uniqueIds.length} revisões movidas`;
-    notify(`${qtyLabel} para ${formatShortDateKey(targetDateKey)}.`);
+      langRef.current === 'en'
+        ? uniqueIds.length === 1
+          ? '1 review moved'
+          : `${uniqueIds.length} reviews moved`
+        : uniqueIds.length === 1
+          ? '1 revisão movida'
+          : `${uniqueIds.length} revisões movidas`;
+    notify(trApp(`${qtyLabel} para ${dateLabel}.`, `${qtyLabel} to ${dateLabel}.`));
   };
 
   const handleUndoReschedule = () => {
@@ -932,13 +1000,18 @@ export default function App() {
 
     if (statesToPut.length > 0) void dbPutLearningStates(statesToPut);
     if (idsToDelete.length > 0) void dbDeleteLearningStates(idsToDelete);
-    notify('Movimentação desfeita.');
+    notify(trApp('Movimentação desfeita.', 'Reschedule undone.'));
   };
 
   const importParsedUniverse = async (text: string) => {
     const parsed = JSON.parse(text) as unknown;
     if (!validateUniverseData(parsed)) {
-      notify('Arquivo JSON inválido ou incompatível com o NEXUS.');
+      notify(
+        trApp(
+          'Arquivo JSON inválido ou incompatível com o NEXUS.',
+          'Invalid or incompatible NEXUS JSON file.'
+        )
+      );
       return;
     }
     await replaceUniverseInDb(parsed);
@@ -954,7 +1027,12 @@ export default function App() {
     setFocusedGalaxyId(null);
     animateCameraTo(fit);
     void refreshStorageHealth();
-    notify('Universo importado para o banco local com sucesso.');
+    notify(
+      trApp(
+        'Universo importado para o banco local com sucesso.',
+        'Universe imported to local database.'
+      )
+    );
   };
 
   const handleImportJson = async (file: File) => {
@@ -962,7 +1040,7 @@ export default function App() {
       const text = await file.text();
       await importParsedUniverse(text);
     } catch {
-      notify('Não foi possível ler o arquivo selecionado.');
+      notify(trApp('Não foi possível ler o arquivo selecionado.', 'Could not read the selected file.'));
     }
   };
 
@@ -971,18 +1049,20 @@ export default function App() {
       const res = await openDesktopBackup();
       if (!res || res.status === 'cancelled') return;
       if (res.status === 'error' || !res.json) {
-        notify('Não foi possível abrir o arquivo selecionado.');
+        notify(trApp('Não foi possível abrir o arquivo selecionado.', 'Could not open the selected file.'));
         return;
       }
       await importParsedUniverse(res.json);
     } catch {
-      notify('Não foi possível ler o arquivo selecionado.');
+      notify(trApp('Não foi possível ler o arquivo selecionado.', 'Could not read the selected file.'));
     }
   };
 
   const handleRevealDataFolder = async () => {
     const ok = await revealDesktopDataFolder();
-    if (!ok) notify('Não foi possível abrir a pasta de dados.');
+    if (!ok) {
+      notify(trApp('Não foi possível abrir a pasta de dados.', 'Could not open the data folder.'));
+    }
   };
 
   const handleResetSeed = () => {
@@ -999,24 +1079,40 @@ export default function App() {
       fresh.galaxies
     );
     animateCameraTo(fit);
-    notify('Universo de exemplo restaurado.');
+    notify(trApp('Universo de exemplo restaurado.', 'Sample universe restored.'));
   };
 
   const handleExportToComputer = async () => {
     try {
       const outcome = await saveUniverseToComputerFile(universe);
-      if (outcome === 'saved_picker') notify('Arquivo salvo diretamente no computador.');
-      else if (outcome === 'downloaded') notify('Backup JSON baixado.');
+      if (outcome === 'saved_picker') {
+        notify(trApp('Arquivo salvo diretamente no computador.', 'File saved directly to computer.'));
+      } else if (outcome === 'downloaded') {
+        notify(trApp('Backup JSON baixado.', 'JSON backup downloaded.'));
+      }
     } catch {
-      notify('Erro ao gerar backup local.');
+      notify(trApp('Erro ao gerar backup local.', 'Failed to create local backup.'));
     }
   };
 
   const handleRequestPersist = async () => {
     const granted = await requestPersistentLocalStorage();
     await refreshStorageHealth();
-    if (granted) notify('Armazenamento local protegido contra limpeza automática.');
-    else notify('O navegador gerencia a proteção conforme o uso do site.');
+    if (granted) {
+      notify(
+        trApp(
+          'Armazenamento local protegido contra limpeza automática.',
+          'Local storage protected from automatic clearing.'
+        )
+      );
+    } else {
+      notify(
+        trApp(
+          'O navegador gerencia a proteção conforme o uso do site.',
+          'The browser manages storage persistence based on site usage.'
+        )
+      );
+    }
   };
 
   const handleChangeAppearance = useCallback((patch: Partial<AppearanceSettings>) => {
@@ -1042,12 +1138,22 @@ export default function App() {
           return next;
         });
         void refreshStorageHealth();
-        notify(`Imagem "${file.name}" definida como plano de fundo.`);
+        notify(
+          trApp(
+            `Imagem "${file.name}" definida como plano de fundo.`,
+            `Image "${file.name}" set as background.`
+          )
+        );
       } catch {
-        notify('Não foi possível salvar a imagem de plano de fundo.');
+        notify(
+          trApp(
+            'Não foi possível salvar a imagem de plano de fundo.',
+            'Could not save the background image.'
+          )
+        );
       }
     },
-    [notify, refreshStorageHealth]
+    [notify, refreshStorageHealth, trApp]
   );
 
   const handleClearBackground = useCallback(() => {
@@ -1065,11 +1171,11 @@ export default function App() {
 
   const handleResetAppearance = useCallback(() => {
     void dbClearBackgroundImage().then(() => refreshStorageHealth());
-    const next = { ...DEFAULT_APPEARANCE };
+    const next = { ...DEFAULT_APPEARANCE, language: langRef.current };
     setAppearance(next);
     void dbSaveAppearanceSettings(next);
-    notify('Aparência padrão restaurada.');
-  }, [notify, refreshStorageHealth]);
+    notify(trApp('Aparência padrão restaurada.', 'Default appearance restored.'));
+  }, [notify, refreshStorageHealth, trApp]);
 
   const handleUpdateGalaxyColor = useCallback((galaxyId: string, color: string) => {
     setUniverse((prev) => {
@@ -1106,13 +1212,14 @@ export default function App() {
     : null;
 
   return (
-    <div
-      data-db-engine={storageHealth?.engine ?? 'indexeddb'}
-      data-db-ready={dbReady ? 'true' : 'false'}
-      data-desktop-mode={desktopInfo ? 'electron' : 'web'}
-      data-theme-preset={appearance.themePreset}
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--nexus-bg)] text-[#E6EDF7]"
-    >
+    <I18nProvider language={appearance.language}>
+      <div
+        data-db-engine={storageHealth?.engine ?? 'indexeddb'}
+        data-db-ready={dbReady ? 'true' : 'false'}
+        data-desktop-mode={desktopInfo ? 'electron' : 'web'}
+        data-theme-preset={appearance.themePreset}
+        className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--nexus-bg)] text-[#E6EDF7]"
+      >
       {!(
         activeScreen === 'universe' &&
         appearance.cinematic.enabled &&
@@ -1231,8 +1338,8 @@ export default function App() {
               handleChangeAppearance({ semanticZoom: nextEnabled });
               notify(
                 nextEnabled
-                  ? 'Visualização por zoom ativada.'
-                  : 'Todos os astros visíveis em qualquer zoom.'
+                  ? trApp('Visualização por zoom ativada.', 'Zoom-level view enabled.')
+                  : trApp('Todos os astros visíveis em qualquer zoom.', 'All astros visible at any zoom.')
               );
             }}
             onUpdateCinematic={(patch) => {
@@ -1241,8 +1348,8 @@ export default function App() {
               if ('enabled' in patch && Object.keys(patch).length === 1) {
                 notify(
                   nextCinematic.enabled
-                    ? 'Modo cinemático ativado.'
-                    : 'Modo cinemático desativado.'
+                    ? trApp('Modo cinemático ativado.', 'Cinematic mode enabled.')
+                    : trApp('Modo cinemático desativado.', 'Cinematic mode disabled.')
                 );
               }
             }}
@@ -1467,6 +1574,7 @@ export default function App() {
           {toast}
         </div>
       )}
-    </div>
+      </div>
+    </I18nProvider>
   );
 }

@@ -14,6 +14,7 @@ import {
 } from '../engine/mastery';
 import { formatBytes, type StorageHealthInfo } from '../engine/dbUtils';
 import type { DesktopInfo } from '../engine/desktopBridge';
+import { getMasteryLabel, useI18n } from '../i18n';
 
 interface DiagnosticsScreenProps {
   galaxies: Galaxy[];
@@ -60,6 +61,7 @@ export function DiagnosticsScreen({
   onRequestPersist,
   onResetSeed,
 }: DiagnosticsScreenProps) {
+  const { language, isEn, tr } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const allMasteries = nodes.map((n) => masteries[n.id]).filter(Boolean);
@@ -109,9 +111,14 @@ export function DiagnosticsScreen({
         {/* Cabeçalho */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">
           <div>
-            <h1 className="text-2xl font-semibold text-[#E6EDF7]">Diagnóstico de domínio</h1>
+            <h1 className="text-2xl font-semibold text-[#E6EDF7]">
+              {tr('Diagnóstico de domínio', 'Mastery diagnostics')}
+            </h1>
             <p className="mt-1 text-sm text-[#94A3B8]">
-              Panorama local das suas forças, lacunas de aprendizagem e revisões programadas.
+              {tr(
+                'Panorama local das suas forças, lacunas de aprendizagem e revisões programadas.',
+                'Local overview of your strengths, learning gaps, and scheduled reviews.'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -121,7 +128,7 @@ export function DiagnosticsScreen({
               className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
             >
               <Play className="h-3.5 w-3.5" />
-              Revisar pendentes ({totalDueCount})
+              {tr(`Revisar pendentes (${totalDueCount})`, `Review due (${totalDueCount})`)}
             </button>
             <button
               type="button"
@@ -129,7 +136,7 @@ export function DiagnosticsScreen({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               <Download className="h-3.5 w-3.5" />
-              Salvar no computador
+              {tr('Salvar no computador', 'Save to computer')}
             </button>
             <button
               type="button"
@@ -140,7 +147,7 @@ export function DiagnosticsScreen({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
             >
               <Upload className="h-3.5 w-3.5" />
-              Importar
+              {tr('Importar', 'Import')}
             </button>
             <input
               ref={fileInputRef}
@@ -157,10 +164,10 @@ export function DiagnosticsScreen({
               type="button"
               onClick={onResetSeed}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:text-[#E6EDF7]"
-              title="Restaurar universo de exemplo inicial"
+              title={tr('Restaurar universo de exemplo inicial', 'Restore initial sample universe')}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Restaurar exemplo
+              {tr('Restaurar exemplo', 'Restore sample')}
             </button>
           </div>
         </div>
@@ -168,12 +175,12 @@ export function DiagnosticsScreen({
         {/* Faixa de indicadores tabulares */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
-            <div className="text-xs text-[#94A3B8]">Domínio geral</div>
+            <div className="text-xs text-[#94A3B8]">{tr('Domínio geral', 'Overall mastery')}</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
               {overallScore}%
             </div>
             <div className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-              {evaluated.length}/{nodes.length} avaliados
+              {evaluated.length}/{nodes.length} {tr('avaliados', 'assessed')}
             </div>
           </div>
 
@@ -182,31 +189,36 @@ export function DiagnosticsScreen({
             return (
               <div key={status} className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
                 <div className="text-xs" style={{ color: meta.color }}>
-                  {meta.glyph} {meta.label}
+                  {meta.glyph} {getMasteryLabel(status, language)}
                 </div>
                 <div className="mt-1.5 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
                   {countsByStatus[status]}
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#64748B]">tópicos</div>
+                <div className="mt-0.5 text-[11px] text-[#64748B]">{tr('tópicos', 'topics')}</div>
               </div>
             );
           })}
 
           <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-4">
-            <div className="text-xs text-sky-300">Pendentes agora</div>
+            <div className="text-xs text-sky-300">{tr('Pendentes agora', 'Due now')}</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-[#E6EDF7] tabular-nums">
               {totalDueCount}
             </div>
-            <div className="mt-0.5 text-[11px] text-[#64748B]">perguntas</div>
+            <div className="mt-0.5 text-[11px] text-[#64748B]">{tr('perguntas', 'questions')}</div>
           </div>
         </section>
 
         {/* Distribuição geral + Gráfico de evolução */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-5">
-            <h2 className="text-sm font-semibold text-[#E6EDF7]">Distribuição por galáxia</h2>
+            <h2 className="text-sm font-semibold text-[#E6EDF7]">
+              {tr('Distribuição por galáxia', 'Distribution by galaxy')}
+            </h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
-              Um erro em um subtópico gera alerta, sem tornar toda a galáxia vermelha.
+              {tr(
+                'Um erro em um subtópico gera alerta, sem tornar toda a galáxia vermelha.',
+                'A mistake in one subtopic triggers an alert without turning the whole galaxy red.'
+              )}
             </p>
 
             {/* Barra global proporcional */}
@@ -221,7 +233,7 @@ export function DiagnosticsScreen({
                       width: `${(count / nodes.length) * 100}%`,
                       backgroundColor: MASTERY_META[status].color,
                     }}
-                    title={`${MASTERY_META[status].label}: ${count}`}
+                    title={`${getMasteryLabel(status, language)}: ${count}`}
                   />
                 );
               })}
@@ -242,7 +254,12 @@ export function DiagnosticsScreen({
                         <span className="font-medium text-[#E6EDF7]">{galaxy.name}</span>
                         {s.attentionAlert && (
                           <span className="text-amber-300">
-                            ▲ {s.criticalCount} {s.criticalCount === 1 ? 'crítico' : 'críticos'}
+                            ▲ {s.criticalCount}{' '}
+                            {isEn
+                              ? 'critical'
+                              : s.criticalCount === 1
+                                ? 'crítico'
+                                : 'críticos'}
                           </span>
                         )}
                       </div>
@@ -260,13 +277,32 @@ export function DiagnosticsScreen({
                       />
                     </div>
                     <div className="flex flex-wrap gap-x-2 text-[11px] text-[#64748B] tabular-nums">
-                      <span>{s.masteredCount} {s.masteredCount === 1 ? 'dominado' : 'dominados'}</span>
+                      <span>
+                        {s.masteredCount}{' '}
+                        {isEn
+                          ? 'mastered'
+                          : s.masteredCount === 1
+                            ? 'dominado'
+                            : 'dominados'}
+                      </span>
                       <span>·</span>
-                      <span>{s.unstableCount} {s.unstableCount === 1 ? 'instável' : 'instáveis'}</span>
+                      <span>
+                        {s.unstableCount}{' '}
+                        {isEn
+                          ? 'unstable'
+                          : s.unstableCount === 1
+                            ? 'instável'
+                            : 'instáveis'}
+                      </span>
                       <span>·</span>
-                      <span>{s.learningCount} em aprendizagem</span>
+                      <span>
+                        {s.learningCount} {tr('em aprendizagem', 'learning')}
+                      </span>
                       <span>·</span>
-                      <span>{s.dueCount} {s.dueCount === 1 ? 'pendente' : 'pendentes'}</span>
+                      <span>
+                        {s.dueCount}{' '}
+                        {isEn ? 'due' : s.dueCount === 1 ? 'pendente' : 'pendentes'}
+                      </span>
                     </div>
                   </div>
                 );
@@ -278,13 +314,18 @@ export function DiagnosticsScreen({
           <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5 lg:col-span-7">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-[#E6EDF7]">Evolução nos últimos 14 dias</h2>
+                <h2 className="text-sm font-semibold text-[#E6EDF7]">
+                  {tr('Evolução nos últimos 14 dias', 'Progress over the last 14 days')}
+                </h2>
                 <p className="mt-1 text-xs text-[#94A3B8]">
-                  Volume diário de respostas registradas localmente e linha de acerto.
+                  {tr(
+                    'Volume diário de respostas registradas localmente e linha de acerto.',
+                    'Daily volume of locally logged answers and accuracy line.'
+                  )}
                 </p>
               </div>
               <span className="font-mono text-xs text-[#94A3B8] tabular-nums">
-                {reviewHistory.length} revisões totais
+                {reviewHistory.length} {tr('revisões totais', 'total reviews')}
               </span>
             </div>
 
@@ -293,7 +334,10 @@ export function DiagnosticsScreen({
                 viewBox={`0 0 ${chartW} ${chartH}`}
                 className="h-48 w-full min-w-[440px]"
                 role="img"
-                aria-label="Gráfico de revisões e taxa de acerto nos últimos 14 dias"
+                aria-label={tr(
+                  'Gráfico de revisões e taxa de acerto nos últimos 14 dias',
+                  'Reviews and accuracy chart for the last 14 days'
+                )}
               >
                 {/* Grades horizontais */}
                 {[0, 0.5, 1].map((t) => {
@@ -339,7 +383,11 @@ export function DiagnosticsScreen({
                         fill="#38BDF8"
                         fillOpacity={pt.reviews > 0 ? 0.45 : 0.08}
                       >
-                        <title>{`${pt.label}: ${pt.reviews} ${pt.reviews === 1 ? 'revisão' : 'revisões'} · ${pt.accuracy}% acerto`}</title>
+                        <title>
+                          {isEn
+                            ? `${pt.label}: ${pt.reviews} ${pt.reviews === 1 ? 'review' : 'reviews'} · ${pt.accuracy}% accuracy`
+                            : `${pt.label}: ${pt.reviews} ${pt.reviews === 1 ? 'revisão' : 'revisões'} · ${pt.accuracy}% acerto`}
+                        </title>
                       </rect>
                       {idx % 2 === 0 && (
                         <text
@@ -390,7 +438,12 @@ export function DiagnosticsScreen({
                           stroke="#34D399"
                           strokeWidth={1.8}
                         >
-                          <title>{`${item.pt.label}: ${item.pt.accuracy}% de acerto`}</title>
+                          <title>
+                            {tr(
+                              `${item.pt.label}: ${item.pt.accuracy}% de acerto`,
+                              `${item.pt.label}: ${item.pt.accuracy}% accuracy`
+                            )}
+                          </title>
                         </circle>
                       ))}
                     </g>
@@ -405,20 +458,23 @@ export function DiagnosticsScreen({
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           {[
             {
-              title: '✖ Tópicos críticos',
-              empty: 'Nenhum tópico crítico no momento.',
+              title: tr('✖ Tópicos críticos', '✖ Critical topics'),
+              empty: tr('Nenhum tópico crítico no momento.', 'No critical topics right now.'),
               items: criticalNodes,
               accent: 'text-rose-400',
             },
             {
-              title: '▲ Conhecimentos instáveis',
-              empty: 'Nenhum tópico instável no momento.',
+              title: tr('▲ Conhecimentos instáveis', '▲ Unstable knowledge'),
+              empty: tr('Nenhum tópico instável no momento.', 'No unstable topics right now.'),
               items: unstableNodes,
               accent: 'text-amber-300',
             },
             {
-              title: '● Conhecimentos dominados',
-              empty: 'Continue revisando para consolidar tópicos.',
+              title: tr('● Conhecimentos dominados', '● Mastered knowledge'),
+              empty: tr(
+                'Continue revisando para consolidar tópicos.',
+                'Keep reviewing to consolidate topics.'
+              ),
               items: masteredNodes,
               accent: 'text-emerald-400',
             },
@@ -448,7 +504,10 @@ export function DiagnosticsScreen({
                           <button
                             type="button"
                             onClick={() => onLocateNode(node.id)}
-                            aria-label={`Localizar ${node.name} no universo`}
+                            aria-label={tr(
+                              `Localizar ${node.name} no universo`,
+                              `Locate ${node.name} in universe`
+                            )}
                             className="rounded-md p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                           >
                             <Compass className="h-3.5 w-3.5" />
@@ -457,7 +516,7 @@ export function DiagnosticsScreen({
                             <button
                               type="button"
                               onClick={() => onStartReviewNode(node.id)}
-                              aria-label={`Revisar ${node.name}`}
+                              aria-label={tr(`Revisar ${node.name}`, `Review ${node.name}`)}
                               className="rounded-md p-1.5 text-sky-300 hover:bg-[var(--nexus-elevated)]"
                             >
                               <Play className="h-3.5 w-3.5" />
@@ -481,37 +540,58 @@ export function DiagnosticsScreen({
               <div>
                 <h2 className="text-sm font-semibold text-[#E6EDF7]">
                   {desktopInfo
-                    ? 'Banco local no aplicativo desktop'
-                    : 'Banco local no computador (IndexedDB)'}
+                    ? tr('Banco local no aplicativo desktop', 'Local database in desktop app')
+                    : tr('Banco local no computador (IndexedDB)', 'Local database on computer (IndexedDB)')}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#94A3B8]">
-                  Gravação incremental indexada — apenas o registro alterado é salvo, permitindo milhares de perguntas e anexos grandes sem o limite de 5 MB.
+                  {tr(
+                    'Gravação incremental indexada — apenas o registro alterado é salvo, permitindo milhares de perguntas e anexos grandes sem o limite de 5 MB.',
+                    'Indexed incremental writes — only changed records are saved, allowing thousands of questions and large attachments beyond the 5 MB limit.'
+                  )}
                 </p>
                 {desktopInfo?.dataPath && (
                   <p className="mt-1.5 break-all font-mono text-[11px] text-[#7DD3FC]">
-                    Pasta local: {desktopInfo.dataPath}
+                    {tr('Pasta local:', 'Local folder:')} {desktopInfo.dataPath}
                   </p>
                 )}
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-[#CBD5E1] tabular-nums">
-                  <span>{formatBytes(storageHealth?.usageBytes)} usados</span>
+                  <span>{formatBytes(storageHealth?.usageBytes)} {tr('usados', 'used')}</span>
                   <span className="text-[#475569]">·</span>
                   <span>
                     {storageHealth?.quotaBytes
-                      ? `${formatBytes(storageHealth.quotaBytes)} disponíveis`
-                      : 'Cota dinâmica do disco'}
+                      ? `${formatBytes(storageHealth.quotaBytes)} ${tr('disponíveis', 'available')}`
+                      : tr('Cota dinâmica do disco', 'Dynamic disk quota')}
                   </span>
                   <span className="text-[#475569]">·</span>
-                  <span>{galaxies.length} {galaxies.length === 1 ? 'galáxia' : 'galáxias'}</span>
+                  <span>
+                    {galaxies.length}{' '}
+                    {isEn
+                      ? galaxies.length === 1
+                        ? 'galaxy'
+                        : 'galaxies'
+                      : galaxies.length === 1
+                        ? 'galáxia'
+                        : 'galáxias'}
+                  </span>
                   <span className="text-[#475569]">·</span>
-                  <span>{nodes.length} tópicos</span>
+                  <span>{nodes.length} {tr('tópicos', 'topics')}</span>
                   <span className="text-[#475569]">·</span>
-                  <span>{questionCount} perguntas</span>
+                  <span>{questionCount} {tr('perguntas', 'questions')}</span>
                   <span className="text-[#475569]">·</span>
-                  <span>{reviewHistory.length} revisões</span>
+                  <span>{reviewHistory.length} {tr('revisões', 'reviews')}</span>
                   {attachmentCount > 0 && (
                     <>
                       <span className="text-[#475569]">·</span>
-                      <span>{attachmentCount} {attachmentCount === 1 ? 'anexo' : 'anexos'}</span>
+                      <span>
+                        {attachmentCount}{' '}
+                        {isEn
+                          ? attachmentCount === 1
+                            ? 'attachment'
+                            : 'attachments'
+                          : attachmentCount === 1
+                            ? 'anexo'
+                            : 'anexos'}
+                      </span>
                     </>
                   )}
                 </div>
@@ -526,13 +606,13 @@ export function DiagnosticsScreen({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                  Abrir pasta de dados
+                  {tr('Abrir pasta de dados', 'Open data folder')}
                 </button>
               )}
               {storageHealth?.isPersisted ? (
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  Armazenamento protegido
+                  {tr('Armazenamento protegido', 'Storage protected')}
                 </div>
               ) : (
                 <button
@@ -541,7 +621,7 @@ export function DiagnosticsScreen({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                  Proteger contra limpeza
+                  {tr('Proteger contra limpeza', 'Protect from clearing')}
                 </button>
               )}
             </div>

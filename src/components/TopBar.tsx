@@ -1,5 +1,6 @@
 import { Plus, Settings } from 'lucide-react';
 import type { ActiveScreen } from '../types/nexus';
+import { useI18n } from '../i18n';
 
 interface TopBarProps {
   activeScreen: ActiveScreen;
@@ -9,11 +10,18 @@ interface TopBarProps {
 }
 
 export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: TopBarProps) {
+  const { tr } = useI18n();
   const navItems: Array<{ id: ActiveScreen; label: string }> = [
-    { id: 'universe', label: 'Universo' },
-    { id: 'review', label: dueCount > 0 ? `Revisão (${dueCount})` : 'Revisão' },
-    { id: 'calendar', label: 'Calendário' },
-    { id: 'diagnostics', label: 'Diagnóstico' },
+    { id: 'universe', label: tr('Universo', 'Universe') },
+    {
+      id: 'review',
+      label:
+        dueCount > 0
+          ? tr(`Revisão (${dueCount})`, `Review (${dueCount})`)
+          : tr('Revisão', 'Review'),
+    },
+    { id: 'calendar', label: tr('Calendário', 'Calendar') },
+    { id: 'diagnostics', label: tr('Diagnóstico', 'Diagnostics') },
   ];
 
   const isSettings = activeScreen === 'settings';
@@ -28,7 +36,7 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
         NEXUS
       </button>
 
-      <nav aria-label="Navegação principal" className="flex items-center gap-4 sm:gap-7">
+      <nav aria-label={tr('Navegação principal', 'Main navigation')} className="flex items-center gap-4 sm:gap-7">
         {navItems.map((item) => {
           const isActive = activeScreen === item.id;
           return (
@@ -57,8 +65,8 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
         <button
           type="button"
           onClick={() => onNavigate('settings')}
-          aria-label="Configurações"
-          title="Configurações e aparência"
+          aria-label={tr('Configurações', 'Settings')}
+          title={tr('Configurações e aparência', 'Settings and appearance')}
           aria-current={isSettings ? 'page' : undefined}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
             isSettings
@@ -75,8 +83,8 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] whitespace-nowrap transition-colors hover:bg-[var(--nexus-accent-hover)] sm:px-4"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">Novo conhecimento</span>
-          <span className="sm:hidden">Novo</span>
+          <span className="hidden sm:inline">{tr('Novo conhecimento', 'New knowledge')}</span>
+          <span className="sm:hidden">{tr('Novo', 'New')}</span>
         </button>
       </div>
     </header>

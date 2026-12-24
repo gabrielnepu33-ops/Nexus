@@ -23,12 +23,16 @@ import {
   countYearScheduledReviews,
   formatFullDateKey,
   formatShortDateKey,
+  MONTH_NAMES_EN,
   MONTH_NAMES_PT,
   toLocalDateKey,
+  WEEKDAY_MIN_EN,
   WEEKDAY_MIN_PT,
+  WEEKDAY_SHORT_EN,
   WEEKDAY_SHORT_PT,
   type CalendarDaySummary,
 } from '../engine/calendar';
+import { useI18n } from '../i18n';
 
 type CalendarViewMode = 'year' | 'month';
 
@@ -93,6 +97,11 @@ export function CalendarScreen({
   onStartReviewNode,
   onOpenUniverse,
 }: CalendarScreenProps) {
+  const { language, isEn, tr } = useI18n();
+  const monthNames = isEn ? MONTH_NAMES_EN : MONTH_NAMES_PT;
+  const weekdayMin = isEn ? WEEKDAY_MIN_EN : WEEKDAY_MIN_PT;
+  const weekdayShort = isEn ? WEEKDAY_SHORT_EN : WEEKDAY_SHORT_PT;
+
   const today = useMemo(() => new Date(), []);
   const todayKey = useMemo(() => toLocalDateKey(today), [today]);
 
@@ -244,7 +253,10 @@ export function CalendarScreen({
 
   const renderAgendaPanel = (compactHeight = false) => (
     <aside
-      aria-label={`Agenda de ${formatFullDateKey(selectedDateKey)}`}
+      aria-label={tr(
+        `Agenda de ${formatFullDateKey(selectedDateKey, language)}`,
+        `Schedule for ${formatFullDateKey(selectedDateKey, language)}`
+      )}
       className={`flex flex-col rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] ${
         compactHeight ? '' : 'lg:sticky lg:top-6 lg:max-h-[calc(100vh-140px)]'
       }`}
@@ -253,27 +265,41 @@ export function CalendarScreen({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-[#E6EDF7] text-balance">
-              {formatFullDateKey(selectedDateKey)}
+              {formatFullDateKey(selectedDateKey, language)}
             </h2>
             <p className="mt-1 text-xs text-[#94A3B8] tabular-nums">
               {selectedDay.items.length === 0
-                ? 'Nenhuma revisão agendada'
+                ? tr('Nenhuma revisão agendada', 'No reviews scheduled')
                 : `${selectedDay.items.length} ${
-                    selectedDay.items.length === 1 ? 'revisão' : 'revisões'
+                    isEn
+                      ? selectedDay.items.length === 1
+                        ? 'review'
+                        : 'reviews'
+                      : selectedDay.items.length === 1
+                        ? 'revisão'
+                        : 'revisões'
                   } · ${selectedDay.nodeGroups.length} ${
-                    selectedDay.nodeGroups.length === 1 ? 'tópico' : 'tópicos'
+                    isEn
+                      ? selectedDay.nodeGroups.length === 1
+                        ? 'topic'
+                        : 'topics'
+                      : selectedDay.nodeGroups.length === 1
+                        ? 'tópico'
+                        : 'tópicos'
                   }`}
               {selectedDay.completedCount > 0 && (
                 <span>
                   {' · '}
-                  {selectedDay.completedCount} feita{selectedDay.completedCount === 1 ? '' : 's'}
+                  {isEn
+                    ? `${selectedDay.completedCount} done`
+                    : `${selectedDay.completedCount} feita${selectedDay.completedCount === 1 ? '' : 's'}`}
                 </span>
               )}
             </p>
           </div>
           {selectedDateKey === todayKey && (
             <span className="shrink-0 text-[11px] font-semibold text-[var(--nexus-accent)]">
-              Hoje
+              {tr('Hoje', 'Today')}
             </span>
           )}
         </div>
@@ -281,9 +307,13 @@ export function CalendarScreen({
         {selectedDay.overdueCount > 0 && (
           <p className="mt-2.5 text-xs text-amber-300 tabular-nums">
             {selectedDay.overdueCount}{' '}
-            {selectedDay.overdueCount === 1
-              ? 'revisão atrasada neste dia.'
-              : 'revisões atrasadas neste dia.'}
+            {isEn
+              ? selectedDay.overdueCount === 1
+                ? 'overdue review on this day.'
+                : 'overdue reviews on this day.'
+              : selectedDay.overdueCount === 1
+                ? 'revisão atrasada neste dia.'
+                : 'revisões atrasadas neste dia.'}
           </p>
         )}
       </div>
@@ -292,9 +322,12 @@ export function CalendarScreen({
         {selectedDay.nodeGroups.length === 0 ? (
           <div className="py-8 text-center">
             <CalendarDays className="mx-auto mb-2.5 h-6 w-6 text-[#64748B]" aria-hidden="true" />
-            <p className="text-xs font-medium text-[#CBD5E1]">Dia livre</p>
+            <p className="text-xs font-medium text-[#CBD5E1]">{tr('Dia livre', 'Free day')}</p>
             <p className="mt-1 text-[11px] leading-relaxed text-[#64748B]">
-              Arraste uma revisão ou um dia marcado para cá para reagendar.
+              {tr(
+                'Arraste uma revisão ou um dia marcado para cá para reagendar.',
+                'Drag a review or marked day here to reschedule.'
+              )}
             </p>
           </div>
         ) : (
@@ -318,7 +351,10 @@ export function CalendarScreen({
                       })
                     }
                     onDragEnd={endDrag}
-                    title="Arraste para mover todas as revisões deste tópico para outro dia"
+                    title={tr(
+                      'Arraste para mover todas as revisões deste tópico para outro dia',
+                      'Drag to move all reviews of this topic to another day'
+                    )}
                     className="group flex cursor-grab items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--nexus-surface)] active:cursor-grabbing"
                   >
                     <div className="flex min-w-0 items-center gap-2">
@@ -343,10 +379,10 @@ export function CalendarScreen({
                           e.stopPropagation();
                           setMoveMenuKey((prev) => (prev === groupMoveKey ? null : groupMoveKey));
                         }}
-                        title="Mover tópico para outra data"
+                        title={tr('Mover tópico para outra data', 'Move topic to another date')}
                         className="rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#94A3B8] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                       >
-                        Mover
+                        {tr('Mover', 'Move')}
                       </button>
                       <button
                         type="button"
@@ -354,8 +390,11 @@ export function CalendarScreen({
                           e.stopPropagation();
                           onLocateNode(group.node.id);
                         }}
-                        aria-label={`Localizar ${group.node.name} no Universo`}
-                        title="Ver no Universo"
+                        aria-label={tr(
+                          `Localizar ${group.node.name} no Universo`,
+                          `Locate ${group.node.name} in Universe`
+                        )}
+                        title={tr('Ver no Universo', 'View in Universe')}
                         className="rounded p-1 text-[#94A3B8] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                       >
                         <Compass className="h-3.5 w-3.5" aria-hidden="true" />
@@ -366,8 +405,8 @@ export function CalendarScreen({
                           e.stopPropagation();
                           onStartReviewNode(group.node.id);
                         }}
-                        aria-label={`Revisar ${group.node.name}`}
-                        title="Revisar este tópico"
+                        aria-label={tr(`Revisar ${group.node.name}`, `Review ${group.node.name}`)}
+                        title={tr('Revisar este tópico', 'Review this topic')}
                         className="rounded p-1 text-[var(--nexus-accent)] transition-colors hover:bg-[var(--nexus-elevated)]"
                       >
                         <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -378,7 +417,7 @@ export function CalendarScreen({
                   {moveMenuKey === groupMoveKey && (
                     <div className="mt-1.5 flex items-center gap-2 px-2">
                       <label className="text-[11px] text-[#94A3B8] whitespace-nowrap">
-                        Nova data:
+                        {tr('Nova data:', 'New date:')}
                       </label>
                       <input
                         type="date"
@@ -415,7 +454,10 @@ export function CalendarScreen({
                               });
                             }}
                             onDragEnd={endDrag}
-                            title="Arraste para qualquer dia do calendário"
+                            title={tr(
+                              'Arraste para qualquer dia do calendário',
+                              'Drag to any day on the calendar'
+                            )}
                             className="group flex cursor-grab items-start gap-2 rounded-lg border border-transparent bg-[var(--nexus-surface)]/65 px-2.5 py-2 text-left transition-colors hover:border-[var(--nexus-border-strong)] hover:bg-[var(--nexus-surface)] active:cursor-grabbing"
                           >
                             <GripVertical
@@ -437,10 +479,10 @@ export function CalendarScreen({
                                   }
                                 >
                                   {item.isOverdue
-                                    ? 'Atrasada'
+                                    ? tr('Atrasada', 'Overdue')
                                     : item.isUnstudied
-                                      ? 'Nova pergunta'
-                                      : 'Agendada'}
+                                      ? tr('Nova pergunta', 'New question')
+                                      : tr('Agendada', 'Scheduled')}
                                 </span>
                                 <button
                                   type="button"
@@ -450,7 +492,7 @@ export function CalendarScreen({
                                   }}
                                   className="font-medium text-[#94A3B8] hover:text-[#E6EDF7]"
                                 >
-                                  Data
+                                  {tr('Data', 'Date')}
                                 </button>
                               </div>
                             </div>
@@ -458,7 +500,7 @@ export function CalendarScreen({
                           {moveMenuKey === qMoveKey && (
                             <div className="mt-1 flex items-center gap-2 px-2">
                               <label className="text-[11px] text-[#94A3B8] whitespace-nowrap">
-                                Mover para:
+                                {tr('Mover para:', 'Move to:')}
                               </label>
                               <input
                                 type="date"
@@ -490,8 +532,14 @@ export function CalendarScreen({
 
       <div className="shrink-0 border-t border-[var(--nexus-border)] px-5 py-3 text-[11px] text-[#64748B]">
         {draggingLabel
-          ? `Solte "${draggingLabel}" em qualquer dia para reagendar.`
-          : 'Arraste um tópico, pergunta ou dia inteiro para outra data.'}
+          ? tr(
+              `Solte "${draggingLabel}" em qualquer dia para reagendar.`,
+              `Drop "${draggingLabel}" on any day to reschedule.`
+            )
+          : tr(
+              'Arraste um tópico, pergunta ou dia inteiro para outra data.',
+              'Drag a topic, question, or whole day to another date.'
+            )}
       </div>
     </aside>
   );
@@ -502,13 +550,13 @@ export function CalendarScreen({
         {/* Cabeçalho e controles principais */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">
           <div>
-            <h1 className="text-2xl font-semibold text-[#E6EDF7]">Calendário de revisões</h1>
+            <h1 className="text-2xl font-semibold text-[#E6EDF7]">
+              {tr('Calendário de revisões', 'Review calendar')}
+            </h1>
             <p className="mt-1 text-sm text-[#94A3B8] tabular-nums">
-              {yearTotalCount} {yearTotalCount === 1 ? 'revisão agendada' : 'revisões agendadas'} em{' '}
-              {activeYear}
-              {' · '}
-              {dueTodayCount} hoje
-              {overdueTotalCount > 0 ? ` · ${overdueTotalCount} atrasada${overdueTotalCount === 1 ? '' : 's'}` : ''}
+              {isEn
+                ? `${yearTotalCount} scheduled ${yearTotalCount === 1 ? 'review' : 'reviews'} in ${activeYear} · ${dueTodayCount} today${overdueTotalCount > 0 ? ` · ${overdueTotalCount} overdue` : ''}`
+                : `${yearTotalCount} ${yearTotalCount === 1 ? 'revisão agendada' : 'revisões agendadas'} em ${activeYear} · ${dueTodayCount} hoje${overdueTotalCount > 0 ? ` · ${overdueTotalCount} atrasada${overdueTotalCount === 1 ? '' : 's'}` : ''}`}
             </p>
           </div>
 
@@ -520,17 +568,17 @@ export function CalendarScreen({
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Desfazer
+                {tr('Desfazer', 'Undo')}
               </button>
             )}
 
             <select
-              aria-label="Filtrar por galáxia"
+              aria-label={tr('Filtrar por galáxia', 'Filter by galaxy')}
               value={galaxyFilterId}
               onChange={(e) => setGalaxyFilterId(e.target.value)}
               className="h-9 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 text-xs text-[#CBD5E1] focus:border-[var(--nexus-accent)]"
             >
-              <option value="all">Todas as galáxias</option>
+              <option value="all">{tr('Todas as galáxias', 'All galaxies')}</option>
               {galaxies.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -542,7 +590,11 @@ export function CalendarScreen({
               <button
                 type="button"
                 onClick={handlePrevPeriod}
-                aria-label={viewMode === 'year' ? 'Ano anterior' : 'Mês anterior'}
+                aria-label={
+                  viewMode === 'year'
+                    ? tr('Ano anterior', 'Previous year')
+                    : tr('Mês anterior', 'Previous month')
+                }
                 className="flex h-8 w-8 items-center justify-center rounded-md text-[#94A3B8] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -550,12 +602,16 @@ export function CalendarScreen({
               <span className="min-w-[84px] px-2 text-center text-xs font-semibold text-[#E6EDF7] tabular-nums whitespace-nowrap">
                 {viewMode === 'year'
                   ? activeYear
-                  : `${MONTH_NAMES_PT[activeMonth]} ${activeYear}`}
+                  : `${monthNames[activeMonth]} ${activeYear}`}
               </span>
               <button
                 type="button"
                 onClick={handleNextPeriod}
-                aria-label={viewMode === 'year' ? 'Próximo ano' : 'Próximo mês'}
+                aria-label={
+                  viewMode === 'year'
+                    ? tr('Próximo ano', 'Next year')
+                    : tr('Próximo mês', 'Next month')
+                }
                 className="flex h-8 w-8 items-center justify-center rounded-md text-[#94A3B8] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -567,12 +623,12 @@ export function CalendarScreen({
               onClick={handleJumpToday}
               className="inline-flex h-9 items-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7] whitespace-nowrap shrink-0"
             >
-              Hoje
+              {tr('Hoje', 'Today')}
             </button>
 
             <div
               role="tablist"
-              aria-label="Modo de visualização do calendário"
+              aria-label={tr('Modo de visualização do calendário', 'Calendar view mode')}
               className="inline-flex h-9 items-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-0.5"
             >
               <button
@@ -586,7 +642,7 @@ export function CalendarScreen({
                     : 'text-[#94A3B8] hover:text-[#E6EDF7]'
                 }`}
               >
-                Ano
+                {tr('Ano', 'Year')}
               </button>
               <button
                 type="button"
@@ -599,7 +655,7 @@ export function CalendarScreen({
                     : 'text-[#94A3B8] hover:text-[#E6EDF7]'
                 }`}
               >
-                Mês
+                {tr('Mês', 'Month')}
               </button>
             </div>
           </div>
@@ -610,7 +666,7 @@ export function CalendarScreen({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-[var(--nexus-accent)]" aria-hidden="true" />
-              Hoje
+              {tr('Hoje', 'Today')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-sky-500/20" aria-hidden="true" />
@@ -618,15 +674,15 @@ export function CalendarScreen({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-sky-500/38" aria-hidden="true" />
-              3+ revisões
+              {tr('3+ revisões', '3+ reviews')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-amber-500/28" aria-hidden="true" />
-              Atrasada
+              {tr('Atrasada', 'Overdue')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-3 rounded-full bg-emerald-400/75" aria-hidden="true" />
-              Revisão feita
+              {tr('Revisão feita', 'Completed review')}
             </span>
           </div>
 
@@ -651,18 +707,20 @@ export function CalendarScreen({
           <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-12 text-center">
             <CalendarDays className="mx-auto mb-3 h-8 w-8 text-[#64748B]" aria-hidden="true" />
             <h2 className="text-base font-semibold text-[#E6EDF7]">
-              Nenhuma revisão cadastrada ainda
+              {tr('Nenhuma revisão cadastrada ainda', 'No reviews registered yet')}
             </h2>
             <p className="mx-auto mt-1.5 max-w-md text-sm text-[#94A3B8]">
-              Adicione perguntas aos seus astros no Universo para acompanhar o cronograma anual e
-              organizar suas revisões arrastando entre os dias.
+              {tr(
+                'Adicione perguntas aos seus astros no Universo para acompanhar o cronograma anual e organizar suas revisões arrastando entre os dias.',
+                'Add questions to your astros in the Universe to follow the yearly schedule and organize reviews by dragging between days.'
+              )}
             </p>
             <button
               type="button"
               onClick={onOpenUniverse}
               className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)]"
             >
-              Ir para o Universo
+              {tr('Ir para o Universo', 'Go to Universe')}
             </button>
           </div>
         ) : viewMode === 'year' ? (
@@ -680,7 +738,10 @@ export function CalendarScreen({
                 return (
                   <section
                     key={monthIndex}
-                    aria-label={`${MONTH_NAMES_PT[monthIndex]} de ${activeYear}`}
+                    aria-label={tr(
+                      `${monthNames[monthIndex]} de ${activeYear}`,
+                      `${monthNames[monthIndex]} ${activeYear}`
+                    )}
                     className={`rounded-xl border p-3.5 ${
                       isCurrentMonth
                         ? 'border-[var(--nexus-accent)]/40 bg-[var(--nexus-panel)]'
@@ -694,10 +755,13 @@ export function CalendarScreen({
                           setActiveMonth(monthIndex);
                           setViewMode('month');
                         }}
-                        title={`Abrir visão mensal de ${MONTH_NAMES_PT[monthIndex]}`}
+                        title={tr(
+                          `Abrir visão mensal de ${monthNames[monthIndex]}`,
+                          `Open monthly view for ${monthNames[monthIndex]}`
+                        )}
                         className="text-sm font-semibold text-[#E6EDF7] transition-colors hover:text-[var(--nexus-accent)]"
                       >
-                        {MONTH_NAMES_PT[monthIndex]}
+                        {monthNames[monthIndex]}
                       </button>
                       <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
                         {monthTotal > 0 ? `${monthTotal} rev.` : '—'}
@@ -705,7 +769,7 @@ export function CalendarScreen({
                     </div>
 
                     <div className="mb-1 grid grid-cols-7 gap-0.5 text-center text-[10px] font-medium text-[#64748B]">
-                      {WEEKDAY_MIN_PT.map((wd, i) => (
+                      {weekdayMin.map((wd, i) => (
                         <span key={i} className="py-0.5">
                           {wd}
                         </span>
@@ -731,14 +795,20 @@ export function CalendarScreen({
                         const isSelected = cell.dateKey === selectedDateKey;
                         const isDragTarget = dragOverDateKey === cell.dateKey;
                         const densityClass = getDensityClasses(count, hasOverdue, isSelected);
-                        const titleParts = [formatShortDateKey(cell.dateKey)];
+                        const titleParts = [formatShortDateKey(cell.dateKey, language)];
                         if (count > 0) {
                           titleParts.push(
-                            `${count} ${count === 1 ? 'revisão' : 'revisões'} (arraste para mover o dia)`
+                            isEn
+                              ? `${count} ${count === 1 ? 'review' : 'reviews'} (drag to move day)`
+                              : `${count} ${count === 1 ? 'revisão' : 'revisões'} (arraste para mover o dia)`
                           );
                         }
                         if (completedCount > 0) {
-                          titleParts.push(`${completedCount} concluída${completedCount === 1 ? '' : 's'}`);
+                          titleParts.push(
+                            isEn
+                              ? `${completedCount} completed`
+                              : `${completedCount} concluída${completedCount === 1 ? '' : 's'}`
+                          );
                         }
 
                         return (
@@ -751,7 +821,9 @@ export function CalendarScreen({
                               beginDrag(e, {
                                 questionIds: summary.items.map((it) => it.question.id),
                                 sourceDateKey: cell.dateKey,
-                                label: `${count} ${count === 1 ? 'revisão' : 'revisões'} de ${formatShortDateKey(cell.dateKey)}`,
+                                label: isEn
+                                  ? `${count} ${count === 1 ? 'review' : 'reviews'} from ${formatShortDateKey(cell.dateKey, language)}`
+                                  : `${count} ${count === 1 ? 'revisão' : 'revisões'} de ${formatShortDateKey(cell.dateKey, language)}`,
                               });
                             }}
                             onDragEnd={endDrag}
@@ -799,7 +871,7 @@ export function CalendarScreen({
 
                             {count > 0 && (
                               <span className="sr-only">
-                                {count} revisões agendadas
+                                {tr(`${count} revisões agendadas`, `${count} reviews scheduled`)}
                               </span>
                             )}
                           </button>
@@ -822,7 +894,7 @@ export function CalendarScreen({
             <div className="overflow-x-auto rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)]">
               <div className="min-w-[780px]">
                 <div className="grid grid-cols-7 border-b border-[var(--nexus-border)] bg-[var(--nexus-surface)]/50">
-                  {WEEKDAY_SHORT_PT.map((wd) => (
+                  {weekdayShort.map((wd) => (
                     <div
                       key={wd}
                       className="px-3 py-2.5 text-center text-xs font-medium text-[#94A3B8]"
@@ -898,7 +970,10 @@ export function CalendarScreen({
                                 e.stopPropagation();
                                 setSelectedDateKey(cell.dateKey);
                               }}
-                              title={`Arraste para mover ${group.node.name} (${group.items.length}) para outro dia`}
+                              title={tr(
+                                `Arraste para mover ${group.node.name} (${group.items.length}) para outro dia`,
+                                `Drag to move ${group.node.name} (${group.items.length}) to another day`
+                              )}
                               className={`flex w-full cursor-grab items-center justify-between gap-1.5 rounded-md border px-2 py-1 text-left text-[11px] transition-colors active:cursor-grabbing ${
                                 group.overdueCount > 0
                                   ? 'border-amber-500/35 bg-amber-500/12 text-amber-100 hover:bg-amber-500/20'
@@ -921,7 +996,14 @@ export function CalendarScreen({
 
                           {hiddenGroupCount > 0 && (
                             <span className="px-1 text-[10.5px] text-[#94A3B8] tabular-nums">
-                              +{hiddenGroupCount} {hiddenGroupCount === 1 ? 'tópico' : 'tópicos'}
+                              +{hiddenGroupCount}{' '}
+                              {isEn
+                                ? hiddenGroupCount === 1
+                                  ? 'topic'
+                                  : 'topics'
+                                : hiddenGroupCount === 1
+                                  ? 'tópico'
+                                  : 'tópicos'}
                             </span>
                           )}
                         </div>

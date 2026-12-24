@@ -26,6 +26,7 @@ import {
   getRelatedReviewNodeIds,
   type NodeReviewScope,
 } from '../engine/reviewQueue';
+import { getRatingLabel, useI18n } from '../i18n';
 
 interface ReviewScreenProps {
   galaxies: Galaxy[];
@@ -43,32 +44,32 @@ type ReviewMode = 'standard' | 'custom';
 
 const RATING_CONFIG: Array<{
   rating: ReviewRating;
-  label: string;
-  desc: string;
+  descPt: string;
+  descEn: string;
   classes: string;
 }> = [
   {
     rating: 1,
-    label: 'Novamente',
-    desc: 'Não lembrei',
+    descPt: 'Não lembrei',
+    descEn: 'Forgot it',
     classes: 'border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20',
   },
   {
     rating: 2,
-    label: 'Difícil',
-    desc: 'Com esforço',
+    descPt: 'Com esforço',
+    descEn: 'With effort',
     classes: 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20',
   },
   {
     rating: 3,
-    label: 'Bom',
-    desc: 'Lembrei bem',
+    descPt: 'Lembrei bem',
+    descEn: 'Recalled well',
     classes: 'border-sky-500/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20',
   },
   {
     rating: 4,
-    label: 'Fácil',
-    desc: 'Sem hesitar',
+    descPt: 'Sem hesitar',
+    descEn: 'Effortless',
     classes: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20',
   },
 ];
@@ -84,6 +85,7 @@ export function ReviewScreen({
   onLocateNode,
   onBackToUniverse,
 }: ReviewScreenProps) {
+  const { language, isEn, tr } = useI18n();
   const [reviewMode, setReviewMode] = useState<ReviewMode>('standard');
 
   // Filtros da sessão de revisão padrão
@@ -237,8 +239,13 @@ export function ReviewScreen({
 
   const intervals = useMemo(() => {
     if (!currentQuestion) return null;
-    return previewRatingIntervals(learningStates[currentQuestion.id], currentQuestion.id);
-  }, [currentQuestion, learningStates]);
+    return previewRatingIntervals(
+      learningStates[currentQuestion.id],
+      currentQuestion.id,
+      undefined,
+      language
+    );
+  }, [currentQuestion, learningStates, language]);
 
   const totalSession = completedCount + sessionQueue.length;
   const progressPct = totalSession > 0 ? Math.round((completedCount / totalSession) * 100) : 0;
@@ -266,14 +273,18 @@ export function ReviewScreen({
       const isOk = selectedChoice === currentQuestion.correctOptionIndex;
       return {
         correct: isOk,
-        message: isOk ? 'Alternativa correta.' : 'Alternativa incorreta.',
+        message: isOk
+          ? tr('Alternativa correta.', 'Correct answer.')
+          : tr('Alternativa incorreta.', 'Incorrect answer.'),
       };
     }
     if (currentQuestion.questionType === 'true_false' && selectedBool !== null) {
       const isOk = selectedBool === currentQuestion.correctBoolean;
       return {
         correct: isOk,
-        message: isOk ? 'Você acertou.' : 'Resposta diferente do esperado.',
+        message: isOk
+          ? tr('Você acertou.', 'You got it right.')
+          : tr('Resposta diferente do esperado.', 'Different from expected answer.'),
       };
     }
     if (currentQuestion.questionType === 'fill_blank' && userAnswer.trim()) {
@@ -282,7 +293,12 @@ export function ReviewScreen({
       const isOk = expected.length > 0 && got === expected;
       return {
         correct: isOk,
-        message: isOk ? 'Lacuna preenchida corretamente.' : `Esperado: "${currentQuestion.blankAnswer}"`,
+        message: isOk
+          ? tr('Lacuna preenchida corretamente.', 'Blank filled correctly.')
+          : tr(
+              `Esperado: "${currentQuestion.blankAnswer}"`,
+              `Expected: "${currentQuestion.blankAnswer}"`
+            ),
       };
     }
     return null;
@@ -305,26 +321,38 @@ export function ReviewScreen({
                 type="button"
                 onClick={onBackToUniverse}
                 className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-2 text-[#94A3B8] hover:text-[#E6EDF7]"
-                aria-label="Voltar ao universo"
+                aria-label={tr('Voltar ao universo', 'Back to universe')}
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
               <div>
                 <h1 className="text-xl font-semibold text-[#E6EDF7]">
                   {reviewMode === 'custom'
-                    ? 'Revisão personalizada'
+                    ? tr('Revisão personalizada', 'Custom review')
                     : focusNodeName
                       ? focusScope === 'direct'
-                        ? `Revisão: ${focusNodeName} + diretos (mesma galáxia)`
+                        ? tr(
+                            `Revisão: ${focusNodeName} + diretos (mesma galáxia)`,
+                            `Review: ${focusNodeName} + direct (same galaxy)`
+                          )
                         : focusScope === 'indirect'
-                          ? `Revisão: ${focusNodeName} + indiretos (entre galáxias)`
-                          : `Revisão: ${focusNodeName}`
-                      : 'Sessão de revisão'}
+                          ? tr(
+                              `Revisão: ${focusNodeName} + indiretos (entre galáxias)`,
+                              `Review: ${focusNodeName} + indirect (cross-galaxy)`
+                            )
+                          : tr(`Revisão: ${focusNodeName}`, `Review: ${focusNodeName}`)
+                      : tr('Sessão de revisão', 'Review session')}
                 </h1>
                 <p className="text-xs text-[#94A3B8] tabular-nums">
                   {isCustomConfigScreen
-                    ? 'Monte sua revisão por galáxias · Repetição espaçada FSRS'
-                    : `${completedCount} de ${totalSession} concluídas · Repetição espaçada FSRS`}
+                    ? tr(
+                        'Monte sua revisão por galáxias · Repetição espaçada FSRS',
+                        'Build your review by galaxy · FSRS spaced repetition'
+                      )
+                    : tr(
+                        `${completedCount} de ${totalSession} concluídas · Repetição espaçada FSRS`,
+                        `${completedCount} of ${totalSession} completed · FSRS spaced repetition`
+                      )}
                 </p>
               </div>
             </div>
@@ -332,7 +360,7 @@ export function ReviewScreen({
             {/* Alternador entre Sessão de revisão e Revisão personalizada */}
             <div
               role="tablist"
-              aria-label="Tipo de revisão"
+              aria-label={tr('Tipo de revisão', 'Review type')}
               className="inline-flex items-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-0.5"
             >
               <button
@@ -346,7 +374,7 @@ export function ReviewScreen({
                     : 'text-[#94A3B8] hover:text-[#E6EDF7]'
                 }`}
               >
-                Sessão de revisão
+                {tr('Sessão de revisão', 'Review session')}
               </button>
               <button
                 type="button"
@@ -360,7 +388,7 @@ export function ReviewScreen({
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                Revisão personalizada
+                {tr('Revisão personalizada', 'Custom review')}
               </button>
             </div>
           </div>
@@ -372,14 +400,32 @@ export function ReviewScreen({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div
                     role="group"
-                    aria-label="Alcance dos astros ligados"
+                    aria-label={tr('Alcance dos astros ligados', 'Linked astros scope')}
                     className="inline-flex items-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-0.5"
                   >
                     {(
                       [
-                        { id: 'self', label: 'Somente este', title: 'Revisar apenas o astro selecionado' },
-                        { id: 'direct', label: '+ Diretos', title: 'Incluir conexões diretas na mesma galáxia' },
-                        { id: 'indirect', label: '+ Indiretos', title: 'Incluir conexões entre galáxias e indiretas' },
+                        {
+                          id: 'self',
+                          label: tr('Somente este', 'Only this'),
+                          title: tr('Revisar apenas o astro selecionado', 'Review only the selected astro'),
+                        },
+                        {
+                          id: 'direct',
+                          label: tr('+ Diretos', '+ Direct'),
+                          title: tr(
+                            'Incluir conexões diretas na mesma galáxia',
+                            'Include direct connections in the same galaxy'
+                          ),
+                        },
+                        {
+                          id: 'indirect',
+                          label: tr('+ Indiretos', '+ Indirect'),
+                          title: tr(
+                            'Incluir conexões entre galáxias e indiretas',
+                            'Include cross-galaxy and indirect connections'
+                          ),
+                        },
                       ] as Array<{ id: NodeReviewScope; label: string; title: string }>
                     ).map((opt) => (
                       <button
@@ -410,7 +456,7 @@ export function ReviewScreen({
                     }}
                     className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
                   >
-                    Limpar foco
+                    {tr('Limpar foco', 'Clear focus')}
                   </button>
                 </div>
               ) : (
@@ -419,7 +465,7 @@ export function ReviewScreen({
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
-                  aria-label="Filtrar revisões por galáxia"
+                  aria-label={tr('Filtrar revisões por galáxia', 'Filter reviews by galaxy')}
                   value={filterGalaxyId}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -430,7 +476,7 @@ export function ReviewScreen({
                   }}
                   className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#E6EDF7]"
                 >
-                  <option value="all">Todas as galáxias</option>
+                  <option value="all">{tr('Todas as galáxias', 'All galaxies')}</option>
                   {galaxies.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
@@ -451,7 +497,9 @@ export function ReviewScreen({
                       : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:text-[#E6EDF7]'
                   }`}
                 >
-                  {onlyDue ? 'Somente pendentes' : 'Todas as perguntas'}
+                  {onlyDue
+                    ? tr('Somente pendentes', 'Due only')
+                    : tr('Todas as perguntas', 'All questions')}
                 </button>
               </div>
             </div>
@@ -475,7 +523,9 @@ export function ReviewScreen({
                   </span>
                 ))}
                 <span className="rounded-md border border-sky-400/35 bg-sky-400/10 px-2.5 py-1 text-sky-200">
-                  {customOnlyDue ? 'Somente pendentes' : 'Todas as perguntas'}
+                  {customOnlyDue
+                    ? tr('Somente pendentes', 'Due only')
+                    : tr('Todas as perguntas', 'All questions')}
                 </span>
               </div>
 
@@ -486,7 +536,7 @@ export function ReviewScreen({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  Alterar galáxias
+                  {tr('Alterar galáxias', 'Change galaxies')}
                 </button>
                 <button
                   type="button"
@@ -494,7 +544,7 @@ export function ReviewScreen({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#94A3B8] hover:text-[#E6EDF7]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reiniciar
+                  {tr('Reiniciar', 'Restart')}
                 </button>
               </div>
             </div>
@@ -508,10 +558,16 @@ export function ReviewScreen({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-[#E6EDF7]">
-                    Selecione as galáxias ({customGalaxyIds.length} de {galaxies.length})
+                    {tr(
+                      `Selecione as galáxias (${customGalaxyIds.length} de ${galaxies.length})`,
+                      `Select galaxies (${customGalaxyIds.length} of ${galaxies.length})`
+                    )}
                   </h2>
                   <p className="mt-0.5 text-xs text-[#94A3B8]">
-                    Combine uma ou mais galáxias para montar uma sessão focada.
+                    {tr(
+                      'Combine uma ou mais galáxias para montar uma sessão focada.',
+                      'Combine one or more galaxies to build a focused session.'
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -520,21 +576,21 @@ export function ReviewScreen({
                     onClick={() => setCustomGalaxyIds(galaxies.map((g) => g.id))}
                     className="rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                   >
-                    Selecionar todas
+                    {tr('Selecionar todas', 'Select all')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setCustomGalaxyIds([])}
                     className="rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                   >
-                    Limpar
+                    {tr('Limpar', 'Clear')}
                   </button>
                 </div>
               </div>
 
               {galaxies.length === 0 ? (
                 <p className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)] p-4 text-xs text-[#94A3B8]">
-                  Nenhuma galáxia cadastrada ainda.
+                  {tr('Nenhuma galáxia cadastrada ainda.', 'No galaxies created yet.')}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -580,10 +636,9 @@ export function ReviewScreen({
                             </span>
                           </div>
                           <div className="mt-1 text-xs text-[#94A3B8] tabular-nums">
-                            {stats.dueQuestions}{' '}
-                            {stats.dueQuestions === 1 ? 'pendente' : 'pendentes'} ·{' '}
-                            {stats.totalQuestions}{' '}
-                            {stats.totalQuestions === 1 ? 'pergunta' : 'perguntas'}
+                            {isEn
+                              ? `${stats.dueQuestions} due · ${stats.totalQuestions} ${stats.totalQuestions === 1 ? 'question' : 'questions'}`
+                              : `${stats.dueQuestions} ${stats.dueQuestions === 1 ? 'pendente' : 'pendentes'} · ${stats.totalQuestions} ${stats.totalQuestions === 1 ? 'pergunta' : 'perguntas'}`}
                           </div>
                         </div>
                       </button>
@@ -596,7 +651,7 @@ export function ReviewScreen({
             {/* Escolha entre somente pendentes ou tudo */}
             <div className="border-t border-[var(--nexus-border)] pt-5">
               <h2 className="mb-2.5 text-sm font-semibold text-[#E6EDF7]">
-                Quais perguntas incluir
+                {tr('Quais perguntas incluir', 'Questions to include')}
               </h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
@@ -610,13 +665,18 @@ export function ReviewScreen({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[#E6EDF7]">Somente pendentes</span>
+                    <span className="text-sm font-medium text-[#E6EDF7]">
+                      {tr('Somente pendentes', 'Due only')}
+                    </span>
                     <span className="font-mono text-xs font-semibold text-sky-300 tabular-nums">
                       {customPreviewDueCount}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#94A3B8]">
-                    Apenas perguntas vencidas ou ainda não estudadas no FSRS.
+                    {tr(
+                      'Apenas perguntas vencidas ou ainda não estudadas no FSRS.',
+                      'Only questions due or not yet studied in FSRS.'
+                    )}
                   </p>
                 </button>
 
@@ -631,13 +691,16 @@ export function ReviewScreen({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[#E6EDF7]">Tudo</span>
+                    <span className="text-sm font-medium text-[#E6EDF7]">{tr('Tudo', 'All')}</span>
                     <span className="font-mono text-xs font-semibold text-sky-300 tabular-nums">
                       {customPreviewTotalCount}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#94A3B8]">
-                    Todas as perguntas das galáxias escolhidas, mesmo já revisadas.
+                    {tr(
+                      'Todas as perguntas das galáxias escolhidas, mesmo já revisadas.',
+                      'All questions from the selected galaxies, even already reviewed.'
+                    )}
                   </p>
                 </button>
               </div>
@@ -647,19 +710,34 @@ export function ReviewScreen({
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--nexus-border)] pt-5">
               <div className="text-xs text-[#94A3B8] tabular-nums">
                 {customGalaxyIds.length === 0 ? (
-                  'Selecione pelo menos uma galáxia para iniciar.'
+                  tr(
+                    'Selecione pelo menos uma galáxia para iniciar.',
+                    'Select at least one galaxy to start.'
+                  )
                 ) : customPreviewCount === 0 ? (
                   <span>
-                    Nenhuma pergunta {customOnlyDue ? 'pendente ' : ''}nas galáxias selecionadas.
+                    {isEn
+                      ? `No ${customOnlyDue ? 'due ' : ''}questions in the selected galaxies.`
+                      : `Nenhuma pergunta ${customOnlyDue ? 'pendente ' : ''}nas galáxias selecionadas.`}
                     {customOnlyDue && customPreviewTotalCount > 0 && (
                       <button
                         type="button"
                         onClick={() => setCustomOnlyDue(false)}
                         className="ml-1.5 font-semibold text-sky-300 hover:underline"
                       >
-                        Incluir tudo ({customPreviewTotalCount})
+                        {tr(
+                          `Incluir tudo (${customPreviewTotalCount})`,
+                          `Include all (${customPreviewTotalCount})`
+                        )}
                       </button>
                     )}
+                  </span>
+                ) : isEn ? (
+                  <span>
+                    <strong className="text-[#E6EDF7]">{customPreviewCount}</strong>{' '}
+                    {customPreviewCount === 1 ? 'question ready' : 'questions ready'} for review
+                    across <strong className="text-[#E6EDF7]">{customGalaxyIds.length}</strong>{' '}
+                    {customGalaxyIds.length === 1 ? 'galaxy' : 'galaxies'}.
                   </span>
                 ) : (
                   <span>
@@ -679,7 +757,7 @@ export function ReviewScreen({
                 className="inline-flex items-center gap-2 rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Play className="h-4 w-4" aria-hidden="true" />
-                Iniciar revisão personalizada
+                {tr('Iniciar revisão personalizada', 'Start custom review')}
               </button>
             </div>
           </div>
@@ -701,19 +779,31 @@ export function ReviewScreen({
                 <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
                 <h2 className="text-lg font-semibold text-[#E6EDF7]">
                   {isCustomActiveSession
-                    ? 'Revisão personalizada concluída'
+                    ? tr('Revisão personalizada concluída', 'Custom review completed')
                     : onlyDue
-                      ? 'Nenhuma revisão pendente'
-                      : 'Nenhuma pergunta neste filtro'}
+                      ? tr('Nenhuma revisão pendente', 'No pending reviews')
+                      : tr('Nenhuma pergunta neste filtro', 'No questions in this filter')}
                 </h2>
                 <p className="mx-auto mt-1.5 max-w-md text-sm text-[#94A3B8]">
                   {isCustomActiveSession
                     ? customOnlyDue
-                      ? 'Todas as perguntas pendentes das galáxias selecionadas foram concluídas.'
-                      : 'Você revisou todas as perguntas das galáxias selecionadas.'
+                      ? tr(
+                          'Todas as perguntas pendentes das galáxias selecionadas foram concluídas.',
+                          'All due questions from the selected galaxies are completed.'
+                        )
+                      : tr(
+                          'Você revisou todas as perguntas das galáxias selecionadas.',
+                          'You reviewed all questions from the selected galaxies.'
+                        )
                     : onlyDue
-                      ? 'Você concluiu todas as perguntas agendadas pelo algoritmo FSRS para agora. Deseja praticar todas mesmo assim?'
-                      : 'Adicione perguntas a um círculo de conhecimento no Universo para começar a estudar.'}
+                      ? tr(
+                          'Você concluiu todas as perguntas agendadas pelo algoritmo FSRS para agora. Deseja praticar todas mesmo assim?',
+                          'You completed all questions scheduled by the FSRS algorithm for now. Would you like to practice all anyway?'
+                        )
+                      : tr(
+                          'Adicione perguntas a um círculo de conhecimento no Universo para começar a estudar.',
+                          'Add questions to a knowledge node in the Universe to start studying.'
+                        )}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   {isCustomActiveSession ? (
@@ -728,7 +818,10 @@ export function ReviewScreen({
                           className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Praticar tudo nestas galáxias ({customPreviewTotalCount})
+                          {tr(
+                            `Praticar tudo nestas galáxias (${customPreviewTotalCount})`,
+                            `Practice all in these galaxies (${customPreviewTotalCount})`
+                          )}
                         </button>
                       )}
                       <button
@@ -737,7 +830,7 @@ export function ReviewScreen({
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
-                        Alterar galáxias
+                        {tr('Alterar galáxias', 'Change galaxies')}
                       </button>
                     </>
                   ) : (
@@ -752,7 +845,7 @@ export function ReviewScreen({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
-                        Praticar todas as perguntas
+                        {tr('Praticar todas as perguntas', 'Practice all questions')}
                       </button>
                     )
                   )}
@@ -761,7 +854,7 @@ export function ReviewScreen({
                     onClick={onBackToUniverse}
                     className="rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                   >
-                    Voltar ao universo
+                    {tr('Voltar ao universo', 'Back to universe')}
                   </button>
                 </div>
               </div>
@@ -789,7 +882,7 @@ export function ReviewScreen({
                       className="inline-flex items-center gap-1.5 text-sky-300 hover:underline"
                     >
                       <Compass className="h-3.5 w-3.5" />
-                      Localizar no universo
+                      {tr('Localizar no universo', 'Locate in universe')}
                     </button>
                   )}
                 </div>
@@ -813,7 +906,7 @@ export function ReviewScreen({
                         key={img.id}
                         type="button"
                         onClick={() => setLightboxImage({ src: img.dataUrl, name: img.name })}
-                        aria-label={`Ampliar imagem ${img.name}`}
+                        aria-label={tr(`Ampliar imagem ${img.name}`, `Zoom image ${img.name}`)}
                         className="group relative overflow-hidden rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] transition-colors hover:border-[var(--nexus-accent)]"
                       >
                         <img
@@ -825,7 +918,7 @@ export function ReviewScreen({
                         />
                         <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-[11px] font-medium text-[#E6EDF7] opacity-90 transition-opacity group-hover:opacity-100">
                           <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-                          Ampliar
+                          {tr('Ampliar', 'Zoom')}
                         </span>
                       </button>
                     ))}
@@ -840,7 +933,10 @@ export function ReviewScreen({
                       value={userAnswer}
                       onChange={(e) => setUserAnswer(e.target.value)}
                       disabled={revealed}
-                      placeholder="Escreva sua tentativa de resposta (opcional)..."
+                      placeholder={tr(
+                        'Escreva sua tentativa de resposta (opcional)...',
+                        'Write your answer attempt (optional)...'
+                      )}
                       className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-3.5 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
                     />
                   )}
@@ -851,7 +947,7 @@ export function ReviewScreen({
                       value={userAnswer}
                       onChange={(e) => setUserAnswer(e.target.value)}
                       disabled={revealed}
-                      placeholder="Preencha a lacuna..."
+                      placeholder={tr('Preencha a lacuna...', 'Fill in the blank...')}
                       className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-4 py-3 text-sm text-[#E6EDF7] placeholder:text-[#64748B]"
                     />
                   )}
@@ -889,8 +985,8 @@ export function ReviewScreen({
                   {currentQuestion.questionType === 'true_false' && (
                     <div className="grid grid-cols-2 gap-3">
                       {[
-                        { val: true, label: 'Verdadeiro' },
-                        { val: false, label: 'Falso' },
+                        { val: true, label: tr('Verdadeiro', 'True') },
+                        { val: false, label: tr('Falso', 'False') },
                       ].map((item) => {
                         const isPicked = selectedBool === item.val;
                         const isRight = currentQuestion.correctBoolean === item.val;
@@ -903,7 +999,7 @@ export function ReviewScreen({
                         }
                         return (
                           <button
-                            key={item.label}
+                            key={String(item.val)}
                             type="button"
                             disabled={revealed}
                             onClick={() => setSelectedBool(item.val)}
@@ -926,14 +1022,16 @@ export function ReviewScreen({
                       className="inline-flex items-center gap-2 rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300"
                     >
                       <Eye className="h-4 w-4" />
-                      Revelar resposta
+                      {tr('Revelar resposta', 'Reveal answer')}
                     </button>
                   </div>
                 ) : (
                   <div className="mt-7 space-y-5 border-t border-[var(--nexus-border)] pt-6">
                     <div>
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#94A3B8]">Resposta</span>
+                        <span className="text-xs font-semibold text-[#94A3B8]">
+                          {tr('Resposta', 'Answer')}
+                        </span>
                         {objectiveFeedback && (
                           <span
                             className={`text-xs font-medium ${
@@ -951,7 +1049,10 @@ export function ReviewScreen({
 
                     <div>
                       <p className="mb-2.5 text-xs text-[#94A3B8]">
-                        Como foi lembrar dessa resposta? O FSRS ajustará a próxima revisão automaticamente.
+                        {tr(
+                          'Como foi lembrar dessa resposta? O FSRS ajustará a próxima revisão automaticamente.',
+                          'How well did you recall this answer? FSRS will adjust the next review automatically.'
+                        )}
                       </p>
                       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                         {RATING_CONFIG.map((cfg) => (
@@ -961,8 +1062,12 @@ export function ReviewScreen({
                             onClick={() => handleRate(cfg.rating)}
                             className={`flex flex-col items-center rounded-lg border px-3 py-3 text-center transition-colors ${cfg.classes}`}
                           >
-                            <span className="text-sm font-semibold">{cfg.label}</span>
-                            <span className="mt-0.5 text-[11px] opacity-80">{cfg.desc}</span>
+                            <span className="text-sm font-semibold">
+                              {getRatingLabel(cfg.rating, language)}
+                            </span>
+                            <span className="mt-0.5 text-[11px] opacity-80">
+                              {isEn ? cfg.descEn : cfg.descPt}
+                            </span>
                             <span className="mt-1.5 font-mono text-[11px] tabular-nums opacity-95">
                               {intervals?.[cfg.rating] ?? ''}
                             </span>
@@ -982,14 +1087,17 @@ export function ReviewScreen({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Imagem ampliada: ${lightboxImage.name}`}
+          aria-label={tr(
+            `Imagem ampliada: ${lightboxImage.name}`,
+            `Zoomed image: ${lightboxImage.name}`
+          )}
           onClick={() => setLightboxImage(null)}
           className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
         >
           <button
             type="button"
             onClick={() => setLightboxImage(null)}
-            aria-label="Fechar imagem ampliada"
+            aria-label={tr('Fechar imagem ampliada', 'Close zoomed image')}
             className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
           >
             <X className="h-5 w-5" />

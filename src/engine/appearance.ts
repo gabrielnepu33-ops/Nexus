@@ -8,6 +8,8 @@ import {
   type ScoreFontId,
 } from './nodeSkins';
 
+export type AppLanguage = 'pt-BR' | 'en';
+
 export type ThemePresetId =
   | 'observatory'
   | 'nebula'
@@ -56,6 +58,7 @@ export interface CustomAstroImage {
 export type CustomImagePacks = Record<NodeType | 'galaxy', CustomAstroImage[]>;
 
 export interface AppearanceSettings {
+  language: AppLanguage;
   themePreset: ThemePresetId | 'custom';
   accentColor: string;
   bgColor: string;
@@ -322,6 +325,7 @@ export const MAX_STAR_DENSITY = 2000;
 export const DEFAULT_STAR_DENSITY = 900;
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  language: 'pt-BR',
   themePreset: 'observatory',
   accentColor: '#38BDF8',
   bgColor: '#07090E',
@@ -517,7 +521,10 @@ export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
       ? (obj.builtinBackground as BuiltinBackgroundId)
       : DEFAULT_APPEARANCE.builtinBackground;
 
+  const language: AppLanguage = obj.language === 'en' ? 'en' : 'pt-BR';
+
   return {
+    language,
     themePreset,
     accentColor: normalizeHex(obj.accentColor, DEFAULT_APPEARANCE.accentColor),
     bgColor: normalizeHex(obj.bgColor, DEFAULT_APPEARANCE.bgColor),
