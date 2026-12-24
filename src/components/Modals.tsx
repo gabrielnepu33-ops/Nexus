@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { X } from 'lucide-react';
-import type { Galaxy, KnowledgeNode, NodeType } from '../types/nexus';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Trash2, X } from 'lucide-react';
+import type { Galaxy, KnowledgeNode, NodeType, UniverseData } from '../types/nexus';
+import { buildNodeDeletionPlan } from '../engine/dbUtils';
 
 const GALAXY_COLORS = [
   { label: 'Azul Celeste', value: '#38BDF8' },
@@ -35,7 +36,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-galaxy-title"
@@ -43,7 +44,7 @@ export function CreateGalaxyModal({ onClose, onCreate }: CreateGalaxyModalProps)
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
+      <div className="animate-modal-in w-full max-w-md rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-galaxy-title" className="text-lg font-semibold text-[#E6EDF7]">
             Nova galáxia
@@ -209,7 +210,7 @@ export function CreateNodeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-node-title"
@@ -217,7 +218,7 @@ export function CreateNodeModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
+      <div className="animate-modal-in w-full max-w-lg rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
           <h2 id="create-node-title" className="text-lg font-semibold text-[#E6EDF7]">
             Novo conhecimento
@@ -371,6 +372,277 @@ export function CreateNodeModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+const NODE_TYPE_LABELS_PT: Record<NodeType, string> = {
+  system: 'Sistema solar',
+  planet: 'Planeta',
+  moon: 'Lua',
+  star: 'Estrela',
+};
+
+interface DeleteNodeModalProps {
+  universe: UniverseData;
+  nodeId: string;
+  onClose: () => void;
+  onConfirm: (nodeId: string) => void;
+}
+
+export function DeleteNodeModal({
+  universe,
+  nodeId,
+  onClose,
+  onConfirm,
+}: DeleteNodeModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const plan = buildNodeDeletionPlan(universe, nodeId);
+  const target = plan.target;
+  if (!target) return null;
+
+  const galaxy = universe.galaxies.find((g) => g.id === target.galaxyId);
+  const parentNode = target.parentId
+    ? universe.nodes.find((n) => n.id === target.parentId) ?? null
+    : null;
+
+  const hasNoteText = Boolean(universe.notes[nodeId]?.content?.trim());
+
+  const affectedConnectedNodes = (() => {
+    const seen = new Set<string>();
+    const list: KnowledgeNode[] = [];
+    for (const cid of plan.removedConnectionIds) {
+      const conn = universe.connections.find((c) => c.id === cid);
+      if (!conn) continue;
+      const otherId = conn.sourceNodeId === nodeId ? conn.targetNodeId : conn.sourceNodeId;
+      if (seen.has(otherId)) continue;
+      const other = universe.nodes.find((n) => n.id === otherId);
+      if (other) {
+        seen.add(otherId);
+        list.push(other);
+      }
+    }
+    return list;
+  })();
+
+  const hasPermanentData =
+    hasNoteText ||
+    plan.removedQuestionIds.length > 0 ||
+    plan.removedHistoryIds.length > 0 ||
+    plan.removedAttachmentIds.length > 0 ||
+    plan.removedConnectionIds.length > 0;
+
+  return (
+    <div
+      className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="delete-node-title"
+      aria-describedby="delete-node-desc"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="animate-modal-in flex max-h-[88vh] w-full max-w-lg flex-col rounded-xl border border-rose-500/35 bg-[var(--nexus-panel)] shadow-2xl">
+        {/* Cabeçalho de alerta */}
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--nexus-border)] px-6 py-4">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 id="delete-node-title" className="text-base font-semibold text-[#E6EDF7]">
+                Excluir astro definitivamente?
+              </h2>
+              <p id="delete-node-desc" className="mt-0.5 text-xs text-[#94A3B8]">
+                Esta ação é permanente e não poderá ser desfeita depois.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cancelar exclusão"
+            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Corpo com resumo do impacto */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4 text-xs">
+          {/* Astro alvo */}
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)]/70 px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: galaxy?.color ?? '#38BDF8' }}
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-[#E6EDF7]">
+                  {target.name}
+                </div>
+                <div className="text-[11px] text-[#94A3B8]">
+                  {galaxy?.name ?? 'Universo'} · {NODE_TYPE_LABELS_PT[target.nodeType]}
+                </div>
+              </div>
+            </div>
+            <span className="shrink-0 font-medium text-rose-400">Será excluído</span>
+          </div>
+
+          {/* Dados removidos permanentemente */}
+          <div className="rounded-lg border border-rose-500/25 bg-rose-500/8 p-3.5">
+            <h3 className="font-semibold text-rose-200">
+              Será removido permanentemente
+            </h3>
+            {hasPermanentData ? (
+              <ul className="mt-2 space-y-1.5 text-[#CBD5E1] tabular-nums">
+                {hasNoteText && (
+                  <li>• As anotações de texto salvas neste astro</li>
+                )}
+                {plan.removedQuestionIds.length > 0 && (
+                  <li>
+                    • <strong className="text-[#E6EDF7]">{plan.removedQuestionIds.length}</strong>{' '}
+                    {plan.removedQuestionIds.length === 1
+                      ? 'pergunta cadastrada e seu agendamento FSRS'
+                      : 'perguntas cadastradas e seus agendamentos FSRS'}
+                  </li>
+                )}
+                {plan.removedHistoryIds.length > 0 && (
+                  <li>
+                    • <strong className="text-[#E6EDF7]">{plan.removedHistoryIds.length}</strong>{' '}
+                    {plan.removedHistoryIds.length === 1
+                      ? 'registro no histórico de revisões'
+                      : 'registros no histórico de revisões'}
+                  </li>
+                )}
+                {plan.removedAttachmentIds.length > 0 && (
+                  <li>
+                    • <strong className="text-[#E6EDF7]">{plan.removedAttachmentIds.length}</strong>{' '}
+                    {plan.removedAttachmentIds.length === 1
+                      ? 'anexo salvo (PDF, imagem ou arquivo)'
+                      : 'anexos salvos (PDFs, imagens ou arquivos)'}
+                  </li>
+                )}
+                {plan.removedConnectionIds.length > 0 && (
+                  <li>
+                    • <strong className="text-[#E6EDF7]">{plan.removedConnectionIds.length}</strong>{' '}
+                    {plan.removedConnectionIds.length === 1
+                      ? 'linha de conexão será desfeita'
+                      : 'linhas de conexão serão desfeitas'}
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p className="mt-1.5 text-[#94A3B8]">
+                Apenas este astro (sem perguntas, anotações, anexos ou conexões vinculadas).
+              </p>
+            )}
+          </div>
+
+          {/* Astros afetados por conexões desfeitas */}
+          {affectedConnectedNodes.length > 0 && (
+            <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)]/55 p-3.5">
+              <h3 className="font-semibold text-[#E6EDF7] tabular-nums">
+                Astros com conexão afetada ({affectedConnectedNodes.length})
+              </h3>
+              <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                Estes astros permanecem no universo, mas perderão a linha ligada a "{target.name}".
+              </p>
+              <ul className="mt-2 max-h-28 divide-y divide-[var(--nexus-border)] overflow-y-auto">
+                {affectedConnectedNodes.map((other) => {
+                  const otherGal = universe.galaxies.find((g) => g.id === other.galaxyId);
+                  return (
+                    <li
+                      key={other.id}
+                      className="flex items-center justify-between gap-2 py-1.5"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-[#CBD5E1]">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: otherGal?.color ?? '#38BDF8' }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{other.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] text-[#64748B]">
+                        {NODE_TYPE_LABELS_PT[other.nodeType]}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {/* Astros filhos que serão revinculados */}
+          {plan.reparentedChildren.length > 0 && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/8 p-3.5">
+              <h3 className="font-semibold text-amber-200 tabular-nums">
+                Subtópicos afetados ({plan.reparentedChildren.length})
+              </h3>
+              <p className="mt-0.5 text-[11px] text-[#CBD5E1]">
+                Eles <strong>não serão excluídos</strong>: serão movidos automaticamente para{' '}
+                {parentNode ? (
+                  <strong className="text-[#E6EDF7]">"{parentNode.name}"</strong>
+                ) : (
+                  <strong className="text-[#E6EDF7]">
+                    o nível principal de {galaxy?.name ?? 'sua galáxia'}
+                  </strong>
+                )}
+                .
+              </p>
+              <ul className="mt-2 max-h-28 divide-y divide-amber-500/15 overflow-y-auto">
+                {plan.reparentedChildren.map((child) => (
+                  <li
+                    key={child.id}
+                    className="flex items-center justify-between gap-2 py-1.5"
+                  >
+                    <span className="truncate text-[#E6EDF7]">{child.name}</span>
+                    <span className="shrink-0 text-[11px] text-amber-200/80">
+                      {NODE_TYPE_LABELS_PT[child.nodeType]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé de confirmação */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--nexus-border)] px-6 py-4">
+          <button
+            type="button"
+            autoFocus
+            onClick={onClose}
+            className="rounded-lg border border-[var(--nexus-border-strong)] px-4 py-2 text-xs font-medium text-[#CBD5E1] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onConfirm(target.id);
+              onClose();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Excluir definitivamente
+          </button>
+        </div>
       </div>
     </div>
   );

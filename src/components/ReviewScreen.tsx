@@ -295,7 +295,7 @@ export function ReviewScreen({
   const isCustomActiveSession = reviewMode === 'custom' && customStarted;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8 animate-screen-in">
       <div className="mx-auto max-w-3xl">
         {/* Topo da revisão, alternador de modo e filtros */}
         <div className="mb-6 space-y-4 border-b border-[var(--nexus-border)] pb-4">
@@ -503,7 +503,7 @@ export function ReviewScreen({
 
         {/* Construtor da Revisão personalizada */}
         {isCustomConfigScreen ? (
-          <div className="space-y-6 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8">
+          <div className="animate-tab-in space-y-6 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8">
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -697,7 +697,7 @@ export function ReviewScreen({
 
             {/* Estado concluído / vazio */}
             {!currentQuestion ? (
-              <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-10 text-center">
+              <div className="animate-tab-in rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-10 text-center">
                 <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
                 <h2 className="text-lg font-semibold text-[#E6EDF7]">
                   {isCustomActiveSession
@@ -766,7 +766,10 @@ export function ReviewScreen({
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8">
+              <div
+                key={currentQuestion.id}
+                className="animate-tab-in rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8"
+              >
                 {/* Localização da pergunta no universo */}
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
                   <div className="flex items-center gap-2">
@@ -981,7 +984,7 @@ export function ReviewScreen({
           aria-modal="true"
           aria-label={`Imagem ampliada: ${lightboxImage.name}`}
           onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
+          className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
         >
           <button
             type="button"
@@ -995,7 +998,7 @@ export function ReviewScreen({
             src={lightboxImage.src}
             alt={lightboxImage.name}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+            className="animate-modal-in max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
           />
         </div>
       )}

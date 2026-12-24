@@ -48,7 +48,7 @@ export function ConnectionPopover({
     <div
       role="dialog"
       aria-label={`Editar conexão entre ${sourceNode.name} e ${targetNode.name}`}
-      className="fixed top-17 left-1/2 z-30 w-[min(94vw,580px)] -translate-x-1/2 rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/96 p-3 shadow-2xl backdrop-blur-md"
+      className="animate-popover-in fixed top-17 left-1/2 z-30 w-[min(94vw,580px)] -translate-x-1/2 rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/96 p-3 shadow-2xl backdrop-blur-md"
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-xs">

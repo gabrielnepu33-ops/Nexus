@@ -437,7 +437,7 @@ export function UniverseHud({
           <div
             role="dialog"
             aria-label="Filtros do modo cinemático"
-            className="mb-1 w-[min(92vw,320px)] rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/96 p-3.5 shadow-2xl backdrop-blur-md"
+            className="animate-tab-in mb-1 w-[min(92vw,320px)] rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)]/96 p-3.5 shadow-2xl backdrop-blur-md"
           >
             <div className="flex items-start justify-between gap-2">
               <div>

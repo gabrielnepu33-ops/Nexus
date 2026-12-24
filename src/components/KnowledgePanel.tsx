@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Crosshair,
+  Download,
   ExternalLink,
+  Eye,
   FileText,
   GitBranch,
+  Image as ImageIcon,
   ImagePlus,
   Link2,
   Network,
@@ -45,7 +48,14 @@ import {
   resolveNodeSkinId,
 } from '../engine/nodeSkins';
 import { SkinPreviewCanvas } from './SkinPreviewCanvas';
+import {
+  AttachmentViewerModal,
+  isImageAttachment,
+  isPdfAttachment,
+  isPreviewableAttachment,
+} from './AttachmentViewerModal';
 import { getRelatedReviewNodeIds, type NodeReviewScope } from '../engine/reviewQueue';
+import { formatBytes } from '../engine/dbUtils';
 
 interface KnowledgePanelProps {
   node: KnowledgeNode;
@@ -190,7 +200,10 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const [qRemovedImageIds, setQRemovedImageIds] = useState<string[]>([]);
   const [qPendingImages, setQPendingImages] = useState<Array<{ id: string; file: File; previewUrl: string }>>([]);
   const [qDragOver, setQDragOver] = useState(false);
-  const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
+  const [viewerState, setViewerState] = useState<{
+    items: NoteAttachment[];
+    initialIndex: number;
+  } | null>(null);
 
   const clearPendingQuestionImages = () => {
     setQPendingImages((prev) => {
@@ -256,6 +269,17 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     const idSet = new Set(indirectNodeIds);
     return props.allQuestions.filter((q) => idSet.has(q.nodeId)).length;
   }, [indirectNodeIds, props.allQuestions]);
+
+  const readableAttachments = useMemo(
+    () => (note?.attachments ?? []).filter(isPreviewableAttachment),
+    [note?.attachments]
+  );
+
+  const openNoteAttachmentInViewer = (attachmentId: string) => {
+    const idx = readableAttachments.findIndex((a) => a.id === attachmentId);
+    if (idx === -1) return;
+    setViewerState({ items: readableAttachments, initialIndex: idx });
+  };
 
   const commitOverviewPatch = () => {
     const trimmedName = nameDraft.trim();
@@ -625,7 +649,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               >
                 {tab.label}
                 {active && (
-                  <span className="absolute right-0 -bottom-[11px] left-0 h-[2px] bg-sky-400" />
+                  <span className="animate-tab-in absolute right-0 -bottom-[11px] left-0 h-[2px] bg-sky-400" />
                 )}
               </button>
             );
@@ -636,7 +660,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
       {/* Conteúdo rolável da aba */}
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {activeTab === 'overview' && (
-          <div className="space-y-5">
+          <div key="overview" className="animate-tab-in space-y-5">
             {/* Ações diretas */}
             <div className="space-y-2 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)]/45 p-2">
               <div className="grid grid-cols-[1.08fr_0.96fr_1.04fr] gap-1.5">
@@ -691,6 +715,64 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 Criar subtópico
               </button>
             </div>
+
+            {/* Materiais rápidos (PDFs e Imagens) acessíveis logo ao abrir o astro */}
+            {readableAttachments.length > 0 && (
+              <div className="space-y-2 border-t border-[var(--nexus-border)] pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#CBD5E1] tabular-nums">
+                    Materiais anexados ({readableAttachments.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => props.onTabChange('notes')}
+                    className="text-[11px] font-medium text-[var(--nexus-accent)] hover:underline"
+                  >
+                    Gerenciar
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {readableAttachments.map((att) => {
+                    const pdf = isPdfAttachment(att);
+                    return (
+                      <button
+                        key={att.id}
+                        type="button"
+                        onClick={() => openNoteAttachmentInViewer(att.id)}
+                        className="group flex w-full items-center justify-between gap-2.5 rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)]/75 px-3 py-2 text-left transition-colors hover:border-[var(--nexus-accent)]/60 hover:bg-[var(--nexus-elevated)]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {pdf ? (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sky-500/12 text-sky-300">
+                              <FileText className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          ) : (
+                            <img
+                              src={att.dataUrl}
+                              alt={att.name}
+                              className="h-8 w-8 shrink-0 rounded-md bg-[#05070B] object-cover"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-[#E6EDF7] group-hover:text-[var(--nexus-accent)]">
+                              {att.name}
+                            </div>
+                            <div className="text-[10.5px] text-[#64748B] tabular-nums">
+                              {pdf ? 'PDF' : 'Imagem'}
+                              {att.sizeBytes > 0 ? ` · ${formatBytes(att.sizeBytes)}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--nexus-accent)]">
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Ler
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Propriedades editáveis */}
             <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
@@ -1098,7 +1180,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
 
         {activeTab === 'notes' && (
-          <div className="space-y-5">
+          <div key="notes" className="animate-tab-in space-y-5">
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <label htmlFor="note-editor" className="text-xs font-semibold text-[#CBD5E1]">
@@ -1220,7 +1302,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
                     <Paperclip className="h-3.5 w-3.5" />
-                    Arquivo
+                    PDF / Arquivo
                     <input
                       type="file"
                       className="hidden"
@@ -1232,41 +1314,104 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
 
               {(note?.attachments ?? []).length === 0 ? (
                 <p className="text-xs text-[#64748B]">
-                  Nenhum anexo ainda. Arquivos são salvos diretamente no banco local do computador (IndexedDB, até 50 MB por anexo).
+                  Nenhum anexo ainda. PDFs e imagens abrem diretamente no leitor interno do aplicativo e ficam salvos localmente (IndexedDB, até 50 MB por anexo).
                 </p>
               ) : (
                 <div className="space-y-2.5">
-                  {(note?.attachments ?? []).map((att) => (
-                    <div key={att.id} className="overflow-hidden rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]">
-                      {att.kind === 'image' && (
-                        <img
-                          src={att.dataUrl}
-                          alt={att.name}
-                          className="max-h-48 w-full object-contain bg-[#05070B]"
-                        />
-                      )}
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <div className="flex min-w-0 items-center gap-2 text-[#CBD5E1]">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
-                          <a
-                            href={att.dataUrl}
-                            download={att.name}
-                            className="truncate hover:text-sky-300"
+                  {(note?.attachments ?? []).map((att) => {
+                    const pdf = isPdfAttachment(att);
+                    const img = isImageAttachment(att);
+                    const canPreview = pdf || img;
+
+                    return (
+                      <div
+                        key={att.id}
+                        className="overflow-hidden rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]"
+                      >
+                        {img && (
+                          <button
+                            type="button"
+                            onClick={() => openNoteAttachmentInViewer(att.id)}
+                            aria-label={`Abrir imagem ${att.name} no leitor`}
+                            title="Clique para ampliar no leitor"
+                            className="group relative block w-full overflow-hidden bg-[#05070B]"
                           >
-                            {att.name}
-                          </a>
+                            <img
+                              src={att.dataUrl}
+                              alt={att.name}
+                              className="max-h-48 w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                            />
+                            <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[10.5px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              Abrir
+                            </span>
+                          </button>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                          {canPreview ? (
+                            <button
+                              type="button"
+                              onClick={() => openNoteAttachmentInViewer(att.id)}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left text-[#CBD5E1] transition-colors hover:text-[var(--nexus-accent)]"
+                              title={pdf ? 'Abrir PDF no leitor interno' : 'Abrir imagem no leitor interno'}
+                            >
+                              {pdf ? (
+                                <FileText className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+                              ) : (
+                                <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                              )}
+                              <span className="truncate font-medium">{att.name}</span>
+                            </button>
+                          ) : (
+                            <div className="flex min-w-0 flex-1 items-center gap-2 text-[#CBD5E1]">
+                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                              <a
+                                href={att.dataUrl}
+                                download={att.name}
+                                className="truncate hover:text-sky-300"
+                              >
+                                {att.name}
+                              </a>
+                            </div>
+                          )}
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {canPreview && (
+                              <button
+                                type="button"
+                                onClick={() => openNoteAttachmentInViewer(att.id)}
+                                aria-label={`Ler ${att.name} no app`}
+                                title="Ler no app"
+                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--nexus-accent)] transition-colors hover:bg-[var(--nexus-elevated)]"
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                Ler
+                              </button>
+                            )}
+                            <a
+                              href={att.dataUrl}
+                              download={att.name}
+                              aria-label={`Baixar ${att.name}`}
+                              title="Baixar arquivo"
+                              className="rounded p-1 text-[#64748B] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAttachment(att.id)}
+                              aria-label={`Remover anexo ${att.name}`}
+                              title="Remover anexo"
+                              className="rounded p-1 text-[#64748B] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAttachment(att.id)}
-                          aria-label={`Remover anexo ${att.name}`}
-                          className="text-[#64748B] hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1274,7 +1419,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
 
         {activeTab === 'questions' && (
-          <div className="space-y-4">
+          <div key="questions" className="animate-tab-in space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-xs text-[#94A3B8] tabular-nums">
                 {questions.length} {questions.length === 1 ? 'pergunta vinculada' : 'perguntas vinculadas'}
@@ -1594,11 +1739,13 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       <p className="text-sm font-medium text-[#E6EDF7]">{q.questionText}</p>
                       {(q.images ?? []).length > 0 && (
                         <div className="mt-2 grid grid-cols-2 gap-2">
-                          {(q.images ?? []).map((img) => (
+                          {(q.images ?? []).map((img, idx) => (
                             <button
                               key={img.id}
                               type="button"
-                              onClick={() => setLightboxImage({ src: img.dataUrl, name: img.name })}
+                              onClick={() =>
+                                setViewerState({ items: q.images ?? [], initialIndex: idx })
+                              }
                               className="overflow-hidden rounded-md border border-[var(--nexus-border)] bg-[var(--nexus-bg)] transition-colors hover:border-[var(--nexus-accent)]"
                               aria-label={`Ampliar imagem ${img.name}`}
                             >
@@ -1632,7 +1779,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
 
         {activeTab === 'stats' && (
-          <div className="space-y-5">
+          <div key="stats" className="animate-tab-in space-y-5">
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5">
                 <div className="text-xs text-[#94A3B8]">Domínio estimado</div>
@@ -1889,29 +2036,12 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
       </div>
 
-      {lightboxImage && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Visualização ampliada: ${lightboxImage.name}`}
-          onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxImage(null)}
-            aria-label="Fechar imagem ampliada"
-            className="absolute top-4 right-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
-          >
-            <X className="h-5 w-5" />
-          </button>
-          <img
-            src={lightboxImage.src}
-            alt={lightboxImage.name}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
-          />
-        </div>
+      {viewerState && (
+        <AttachmentViewerModal
+          items={viewerState.items}
+          initialIndex={viewerState.initialIndex}
+          onClose={() => setViewerState(null)}
+        />
       )}
     </aside>
   );

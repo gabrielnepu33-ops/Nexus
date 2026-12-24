@@ -104,7 +104,7 @@ export function DiagnosticsScreen({
   const barStep = plotW / Math.max(1, timeline.length);
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8 animate-screen-in">
       <div className="mx-auto max-w-6xl space-y-8">
         {/* Cabeçalho */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">

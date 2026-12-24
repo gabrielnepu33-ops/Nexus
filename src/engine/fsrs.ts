@@ -141,7 +141,7 @@ export function scheduleReview(
 }
 
 export function isQuestionDue(state: LearningState | undefined, now: Date = new Date()): boolean {
-  if (!state || !state.lastReviewedAt) return true;
+  if (!state) return true;
   const dueMs = Date.parse(state.dueDate);
   if (!Number.isFinite(dueMs)) return true;
   return dueMs <= now.getTime();

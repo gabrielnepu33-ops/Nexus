@@ -4,6 +4,7 @@ import type {
   CameraState,
   ConnectionType,
   KnowledgeNode,
+  LearningState,
   MasteryStatus,
   NodeType,
   NoteEntry,
@@ -18,6 +19,7 @@ import {
   computeGalaxyMasteries,
 } from './engine/mastery';
 import { isQuestionDue, scheduleReview } from './engine/fsrs';
+import { formatShortDateKey, rescheduleLearningState } from './engine/calendar';
 import {
   computeFitCamera,
   computeNewNodePosition,
@@ -42,12 +44,14 @@ import {
   dbClearBackgroundImage,
   dbDeleteAttachment,
   dbDeleteConnection,
+  dbDeleteLearningStates,
   dbDeleteNodeCascade,
   dbDeleteQuestion,
   dbLoadAppearance,
   dbPutAttachment,
   dbPutConnection,
   dbPutGalaxy,
+  dbPutLearningStates,
   dbPutNode,
   dbPutNodes,
   dbPutNoteMetadata,
@@ -83,9 +87,10 @@ import { UniverseCanvas } from './components/UniverseCanvas';
 import { UniverseHud } from './components/UniverseHud';
 import { KnowledgePanel } from './components/KnowledgePanel';
 import { ReviewScreen } from './components/ReviewScreen';
+import { CalendarScreen, type RescheduleUndoEntry } from './components/CalendarScreen';
 import { DiagnosticsScreen } from './components/DiagnosticsScreen';
 import { SettingsScreen } from './components/SettingsScreen';
-import { CreateGalaxyModal, CreateNodeModal } from './components/Modals';
+import { CreateGalaxyModal, CreateNodeModal, DeleteNodeModal } from './components/Modals';
 import { ConnectionPopover } from './components/ConnectionPopover';
 
 export default function App() {
@@ -111,6 +116,7 @@ export default function App() {
   } | null>(null);
 
   const [showCreateGalaxy, setShowCreateGalaxy] = useState(false);
+  const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
   const [createNodeConfig, setCreateNodeConfig] = useState<{
     open: boolean;
     galaxyId?: string | null;
@@ -120,6 +126,7 @@ export default function App() {
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [rescheduleUndoStack, setRescheduleUndoStack] = useState<RescheduleUndoEntry[]>([]);
 
   const [zoomReadout, setZoomReadout] = useState<number>(0.82);
   const currentCameraRef = useRef<CameraState>({ x: 0, y: 70, zoom: 0.82 });
@@ -854,6 +861,80 @@ export default function App() {
     void dbRecordReview(nextState, historyItem);
   };
 
+  const handleRescheduleQuestions = (
+    questionIds: string[],
+    targetDateKey: string,
+    label: string
+  ) => {
+    const uniqueIds = Array.from(new Set(questionIds));
+    if (uniqueIds.length === 0) return;
+
+    const now = new Date();
+    const previousStates: Record<string, LearningState | undefined> = {};
+    const nextStatesToSave: LearningState[] = [];
+
+    for (const qId of uniqueIds) {
+      const prev = universe.learningStates[qId];
+      previousStates[qId] = prev;
+      nextStatesToSave.push(rescheduleLearningState(prev, qId, targetDateKey, now));
+    }
+
+    setUniverse((prev) => {
+      const nextMap = { ...prev.learningStates };
+      for (const st of nextStatesToSave) {
+        nextMap[st.questionId] = st;
+      }
+      return {
+        ...prev,
+        learningStates: nextMap,
+      };
+    });
+    setRescheduleUndoStack((prev) => [
+      ...prev.slice(-19),
+      { previousStates, description: label },
+    ]);
+    void dbPutLearningStates(nextStatesToSave);
+
+    const qtyLabel =
+      uniqueIds.length === 1 ? '1 revisão movida' : `${uniqueIds.length} revisões movidas`;
+    notify(`${qtyLabel} para ${formatShortDateKey(targetDateKey)}.`);
+  };
+
+  const handleUndoReschedule = () => {
+    const lastEntry = rescheduleUndoStack[rescheduleUndoStack.length - 1];
+    if (!lastEntry) return;
+
+    setRescheduleUndoStack((prev) => prev.slice(0, -1));
+    const statesToPut: LearningState[] = [];
+    const idsToDelete: string[] = [];
+
+    for (const [qId, prevState] of Object.entries(lastEntry.previousStates)) {
+      if (prevState) {
+        statesToPut.push(prevState);
+      } else {
+        idsToDelete.push(qId);
+      }
+    }
+
+    setUniverse((prev) => {
+      const nextMap = { ...prev.learningStates };
+      for (const st of statesToPut) {
+        nextMap[st.questionId] = st;
+      }
+      for (const qId of idsToDelete) {
+        delete nextMap[qId];
+      }
+      return {
+        ...prev,
+        learningStates: nextMap,
+      };
+    });
+
+    if (statesToPut.length > 0) void dbPutLearningStates(statesToPut);
+    if (idsToDelete.length > 0) void dbDeleteLearningStates(idsToDelete);
+    notify('Movimentação desfeita.');
+  };
+
   const importParsedUniverse = async (text: string) => {
     const parsed = JSON.parse(text) as unknown;
     if (!validateUniverseData(parsed)) {
@@ -1057,7 +1138,7 @@ export default function App() {
       )}
 
       {activeScreen === 'universe' && (
-        <div className="relative flex-1 overflow-hidden">
+        <div key="screen-universe" className="relative flex-1 overflow-hidden animate-screen-in">
           <UniverseCanvas
             galaxies={universe.galaxies}
             nodes={universe.nodes}
@@ -1208,7 +1289,7 @@ export default function App() {
               onClose={() => setSelectedNodeId(null)}
               onFocusNode={handleLocateNode}
               onUpdateNode={handleUpdateNode}
-              onDeleteNode={handleDeleteNode}
+              onDeleteNode={(id) => setPendingDeleteNodeId(id)}
               onAddSubtopic={(galaxyId, parentId) =>
                 setCreateNodeConfig({
                   open: true,
@@ -1266,6 +1347,25 @@ export default function App() {
           onRateQuestion={handleRateQuestion}
           onLocateNode={handleLocateNode}
           onBackToUniverse={() => setActiveScreen('universe')}
+        />
+      )}
+
+      {activeScreen === 'calendar' && (
+        <CalendarScreen
+          galaxies={universe.galaxies}
+          nodes={universe.nodes}
+          questions={universe.questions}
+          learningStates={universe.learningStates}
+          reviewHistory={universe.reviewHistory}
+          onRescheduleQuestions={handleRescheduleQuestions}
+          onUndoReschedule={handleUndoReschedule}
+          canUndoReschedule={rescheduleUndoStack.length > 0}
+          onLocateNode={handleLocateNode}
+          onStartReviewNode={(nodeId) => {
+            setReviewFocus({ nodeId, scope: 'self' });
+            setActiveScreen('review');
+          }}
+          onOpenUniverse={() => setActiveScreen('universe')}
         />
       )}
 
@@ -1346,6 +1446,15 @@ export default function App() {
           defaultPosition={createNodeConfig.position}
           onClose={() => setCreateNodeConfig({ open: false })}
           onCreate={handleCreateNode}
+        />
+      )}
+
+      {pendingDeleteNodeId && (
+        <DeleteNodeModal
+          universe={universe}
+          nodeId={pendingDeleteNodeId}
+          onClose={() => setPendingDeleteNodeId(null)}
+          onConfirm={handleDeleteNode}
         />
       )}
 

@@ -121,7 +121,7 @@ export function SettingsScreen({
   };
 
   return (
-    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8">
+    <main className="flex-1 overflow-y-auto bg-[var(--nexus-bg)] px-4 py-6 sm:px-8 sm:py-8 animate-screen-in">
       <div className="mx-auto max-w-6xl space-y-8">
         {/* Cabeçalho */}
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--nexus-border)] pb-5">
@@ -1012,8 +1012,8 @@ export function SettingsScreen({
 
       {/* Modal de Pré-visualização da Área Efetiva de Recorte */}
       {croppingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
+        <div className="animate-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="animate-modal-in w-full max-w-lg rounded-2xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-6 shadow-2xl">
             <h3 className="text-base font-semibold text-[#E6EDF7]">Área Efetiva de Recorte — Textura do Astro</h3>
             <p className="mt-1 text-xs text-[#94A3B8]">
               Veja abaixo como sua imagem será recortada circularmente para encaixar perfeitamente no mapa estelar sem distorções.

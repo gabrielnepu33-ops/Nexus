@@ -534,6 +534,30 @@ export async function dbRecordReview(
   await txDone(tx);
 }
 
+export async function dbPutLearningStates(states: LearningState[]): Promise<void> {
+  if (states.length === 0) return;
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.learningStates, STORES.meta], 'readwrite');
+  const store = tx.objectStore(STORES.learningStates);
+  for (const state of states) {
+    store.put(state);
+  }
+  await stampLastSaved(tx);
+  await txDone(tx);
+}
+
+export async function dbDeleteLearningStates(questionIds: string[]): Promise<void> {
+  if (questionIds.length === 0) return;
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.learningStates, STORES.meta], 'readwrite');
+  const store = tx.objectStore(STORES.learningStates);
+  for (const id of questionIds) {
+    store.delete(id);
+  }
+  await stampLastSaved(tx);
+  await txDone(tx);
+}
+
 /**
  * Monta um backup completo portável (convertendo Blobs em Data URLs apenas na hora de exportar).
  */

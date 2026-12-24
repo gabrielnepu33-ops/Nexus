@@ -321,19 +321,19 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
     const renderFrame = (time: number) => {
       rafId = window.requestAnimationFrame(renderFrame);
 
-      // Easing suave da câmera
+      // Easing suave e cinematográfico da câmera
       const target = targetCameraRef.current;
       if (target) {
-        const ease = prefersReducedMotion ? 1 : 0.16;
+        const ease = prefersReducedMotion ? 1 : 0.105;
         const cam = cameraRef.current;
         cam.x += (target.x - cam.x) * ease;
         cam.y += (target.y - cam.y) * ease;
         cam.zoom += (target.zoom - cam.zoom) * ease;
 
         if (
-          Math.abs(target.x - cam.x) < 0.4 &&
-          Math.abs(target.y - cam.y) < 0.4 &&
-          Math.abs(target.zoom - cam.zoom) < 0.002
+          Math.abs(target.x - cam.x) < 0.25 &&
+          Math.abs(target.y - cam.y) < 0.25 &&
+          Math.abs(target.zoom - cam.zoom) < 0.0015
         ) {
           cam.x = target.x;
           cam.y = target.y;
@@ -342,11 +342,18 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           lastReportedZoom = cam.zoom;
           dataRef.current.onZoomReadout?.(cam.zoom);
           dataRef.current.onCameraChange?.({ ...cam });
+        } else {
+          dataRef.current.onCameraChange?.({ ...cam });
+          if (Math.abs(cam.zoom - lastReportedZoom) > 0.006 && time - zoomReportTimer > 60) {
+            lastReportedZoom = cam.zoom;
+            zoomReportTimer = time;
+            dataRef.current.onZoomReadout?.(lastReportedZoom);
+          }
         }
         needsDrawRef.current = true;
       }
 
-      if (Math.abs(cameraRef.current.zoom - lastReportedZoom) > 0.008 && time - zoomReportTimer > 90) {
+      if (Math.abs(cameraRef.current.zoom - lastReportedZoom) > 0.008 && time - zoomReportTimer > 80) {
         lastReportedZoom = cameraRef.current.zoom;
         zoomReportTimer = time;
         dataRef.current.onZoomReadout?.(lastReportedZoom);
@@ -1352,23 +1359,44 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    targetCameraRef.current = null;
+    const rect = e.currentTarget.getBoundingClientRect();
     const local = {
-      x: e.clientX - e.currentTarget.getBoundingClientRect().left,
-      y: e.clientY - e.currentTarget.getBoundingClientRect().top,
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
     };
     const { width, height } = sizeRef.current;
-    const before = screenToWorld(local.x, local.y, cameraRef.current, width, height);
 
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const nextZoom = Math.max(MIN_UNIVERSE_ZOOM, Math.min(MAX_UNIVERSE_ZOOM, cameraRef.current.zoom * factor));
-    cameraRef.current.zoom = nextZoom;
+    // Se já houver animação em andamento, encadeia a partir do alvo para scroll contínuo e suave
+    const baseCam = targetCameraRef.current
+      ? { ...targetCameraRef.current }
+      : { ...cameraRef.current };
 
-    const after = screenToWorld(local.x, local.y, cameraRef.current, width, height);
-    cameraRef.current.x += before.x - after.x;
-    cameraRef.current.y += before.y - after.y;
-    dataRef.current.onCameraChange?.({ ...cameraRef.current });
-    requestDrawRef.current();
+    // Ponto no mundo sob o cursor em relação à câmera base
+    const worldAnchor = {
+      x: (local.x - width / 2) / baseCam.zoom + baseCam.x,
+      y: (local.y - height / 2) / baseCam.zoom + baseCam.y,
+    };
+
+    // Normalização do scroll: deltaMode 1 = linhas, deltaMode 2 = páginas
+    const delta =
+      e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * 50 : e.deltaY;
+    const factor = Math.exp(-Math.max(-100, Math.min(100, delta)) * 0.0022);
+    const nextZoom = Math.max(
+      MIN_UNIVERSE_ZOOM,
+      Math.min(MAX_UNIVERSE_ZOOM, baseCam.zoom * factor)
+    );
+
+    // Ajusta o centro do alvo para manter o ponto do mundo exatamente sob o cursor
+    const nextTargetX = worldAnchor.x - (local.x - width / 2) / nextZoom;
+    const nextTargetY = worldAnchor.y - (local.y - height / 2) / nextZoom;
+
+    targetCameraRef.current = {
+      x: nextTargetX,
+      y: nextTargetY,
+      zoom: nextZoom,
+    };
+
+    needsDrawRef.current = true;
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {

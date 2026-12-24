@@ -12,6 +12,7 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
   const navItems: Array<{ id: ActiveScreen; label: string }> = [
     { id: 'universe', label: 'Universo' },
     { id: 'review', label: dueCount > 0 ? `Revisão (${dueCount})` : 'Revisão' },
+    { id: 'calendar', label: 'Calendário' },
     { id: 'diagnostics', label: 'Diagnóstico' },
   ];
 
@@ -44,7 +45,7 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-0 -bottom-[15px] left-0 h-[2px] bg-[var(--nexus-accent)]"
+                  className="absolute right-0 -bottom-[15px] left-0 h-[2px] bg-[var(--nexus-accent)] animate-tab-in"
                 />
               )}
             </button>

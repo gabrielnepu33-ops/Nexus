@@ -11,7 +11,7 @@ export type ReviewRating = 1 | 2 | 3 | 4;
 
 export type MasteryStatus = 'unstudied' | 'learning' | 'critical' | 'unstable' | 'mastered';
 
-export type ActiveScreen = 'universe' | 'review' | 'diagnostics' | 'settings';
+export type ActiveScreen = 'universe' | 'review' | 'calendar' | 'diagnostics' | 'settings';
 
 export type PanelTab = 'overview' | 'notes' | 'questions' | 'stats';
 
