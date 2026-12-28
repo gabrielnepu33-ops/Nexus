@@ -7,6 +7,11 @@ import {
   type NodeSkinSelection,
   type ScoreFontId,
 } from './nodeSkins';
+import {
+  createEmptyWeeklySchedule,
+  sanitizeWeeklySchedule,
+  type WeeklyReviewSchedule,
+} from './reviewQueue';
 
 export type AppLanguage = 'pt-BR' | 'en';
 
@@ -80,6 +85,7 @@ export interface AppearanceSettings {
   customImagePacks: CustomImagePacks;
   scoreFont: ScoreFontId;
   cinematic: CinematicFilterSettings;
+  weeklyReviewSchedule: WeeklyReviewSchedule;
 }
 
 export interface ThemePreset {
@@ -347,6 +353,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   customImagePacks: { system: [], planet: [], moon: [], star: [], galaxy: [] },
   scoreFont: DEFAULT_SCORE_FONT,
   cinematic: { ...DEFAULT_CINEMATIC_FILTERS },
+  weeklyReviewSchedule: createEmptyWeeklySchedule(),
 };
 
 export function normalizeHex(raw: unknown, fallback: string): string {
@@ -505,6 +512,7 @@ export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
       ...DEFAULT_APPEARANCE,
       nodeSkins: { ...DEFAULT_NODE_SKINS },
       cinematic: { ...DEFAULT_CINEMATIC_FILTERS },
+      weeklyReviewSchedule: createEmptyWeeklySchedule(),
     };
   }
   const obj = raw as Partial<AppearanceSettings>;
@@ -568,6 +576,7 @@ export function sanitizeAppearanceSettings(raw: unknown): AppearanceSettings {
     })(),
     scoreFont: sanitizeScoreFont(obj.scoreFont),
     cinematic: sanitizeCinematicFilters(obj.cinematic),
+    weeklyReviewSchedule: sanitizeWeeklySchedule(obj.weeklyReviewSchedule),
   };
 }
 

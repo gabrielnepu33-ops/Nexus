@@ -187,3 +187,57 @@ export function computeGalaxyQuestionStats(
 
   return stats;
 }
+
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type WeeklyReviewSchedule = Record<WeekdayIndex, string[]>;
+
+/** Ordem de exibição da semana começando na segunda-feira (padrão de rotina de estudos). */
+export const WEEKDAY_ORDER: WeekdayIndex[] = [1, 2, 3, 4, 5, 6, 0];
+
+export function createEmptyWeeklySchedule(): WeeklyReviewSchedule {
+  return {
+    0: [],
+    1: [],
+    2: [],
+    3: [],
+    4: [],
+    5: [],
+    6: [],
+  };
+}
+
+export function sanitizeWeeklySchedule(raw: unknown): WeeklyReviewSchedule {
+  const result = createEmptyWeeklySchedule();
+  if (!raw || typeof raw !== 'object') return result;
+  const obj = raw as Record<string, unknown>;
+  for (const day of WEEKDAY_ORDER) {
+    const val = obj[String(day)];
+    if (!Array.isArray(val)) continue;
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const item of val) {
+      if (typeof item === 'string' && item.trim() && !seen.has(item)) {
+        seen.add(item);
+        clean.push(item);
+      }
+    }
+    result[day] = clean;
+  }
+  return result;
+}
+
+export function getScheduledGalaxiesForDay(
+  schedule: WeeklyReviewSchedule,
+  day: WeekdayIndex,
+  validGalaxyIds?: Set<string>
+): string[] {
+  const list = schedule[day] ?? [];
+  if (!validGalaxyIds) return [...list];
+  return list.filter((id) => validGalaxyIds.has(id));
+}
+
+export function getWeekdayIndexFromDate(date: Date = new Date()): WeekdayIndex {
+  return date.getDay() as WeekdayIndex;
+}
+

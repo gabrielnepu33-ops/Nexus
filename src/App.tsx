@@ -1505,9 +1505,15 @@ export default function App() {
 
   const handleResetAppearance = useCallback(() => {
     void dbClearBackgroundImage().then(() => refreshStorageHealth());
-    const next = { ...DEFAULT_APPEARANCE, language: langRef.current };
-    setAppearance(next);
-    void dbSaveAppearanceSettings(next);
+    setAppearance((prev) => {
+      const next = {
+        ...DEFAULT_APPEARANCE,
+        language: prev.language,
+        weeklyReviewSchedule: prev.weeklyReviewSchedule,
+      };
+      void dbSaveAppearanceSettings(next);
+      return next;
+    });
     notify(trApp('Aparência padrão restaurada.', 'Default appearance restored.'));
   }, [notify, refreshStorageHealth, trApp]);
 
@@ -1785,6 +1791,10 @@ export default function App() {
           questions={universe.questions}
           learningStates={universe.learningStates}
           initialFocus={reviewFocus}
+          weeklySchedule={appearance.weeklyReviewSchedule}
+          onChangeWeeklySchedule={(nextSchedule) =>
+            handleChangeAppearance({ weeklyReviewSchedule: nextSchedule })
+          }
           onRateQuestion={handleRateQuestion}
           onLocateNode={handleLocateNode}
           onBackToUniverse={() => setActiveScreen('universe')}

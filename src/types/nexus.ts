@@ -4,6 +4,8 @@ export type ConnectionType = 'related' | 'prerequisite' | 'application' | 'contr
 
 export type QuestionType = 'open' | 'multiple_choice' | 'true_false' | 'fill_blank';
 
+export type QuestionCategory = 'conceptual' | 'exercise';
+
 /**
  * 1 = Novamente (Again), 2 = Difícil (Hard), 3 = Bom (Good), 4 = Fácil (Easy)
  */
@@ -80,6 +82,7 @@ export interface Question {
   questionText: string;
   answerText: string;
   questionType: QuestionType;
+  category?: QuestionCategory;
   options?: string[]; // Para múltipla escolha
   correctOptionIndex?: number; // Índice da alternativa correta
   correctBoolean?: boolean; // Para verdadeiro ou falso

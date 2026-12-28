@@ -10,7 +10,10 @@ import type {
 import {
   buildReviewQueue,
   computeGalaxyQuestionStats,
+  createEmptyWeeklySchedule,
   getRelatedReviewNodeIds,
+  getScheduledGalaxiesForDay,
+  sanitizeWeeklySchedule,
 } from './reviewQueue';
 
 const NOW = new Date('2026-05-10T12:00:00.000Z');
@@ -117,4 +120,23 @@ test('buildReviewQueue com nodeIds e priorityRootNodeId prioriza astro raiz segu
   assert.equal(queue[0].nodeId, 'n1');
   assert.equal(queue[1].nodeId, 'n1');
   assert.deepEqual(new Set(queue.map((q) => q.id)), new Set(['q1', 'q2', 'q3', 'q4']));
+});
+
+test('weeklyReviewSchedule sanitiza entradas inválidas e filtra galáxias removidas', () => {
+  const empty = createEmptyWeeklySchedule();
+  assert.equal(Object.keys(empty).length, 7);
+
+  const sanitized = sanitizeWeeklySchedule({
+    1: ['g1', 'g1', 'g2', 42, ''],
+    3: 'invalido',
+    6: ['g3'],
+  });
+  assert.deepEqual(sanitized[1], ['g1', 'g2']);
+  assert.deepEqual(sanitized[3], []);
+  assert.deepEqual(sanitized[6], ['g3']);
+  assert.deepEqual(sanitized[0], []);
+
+  const validIds = new Set(['g1', 'g3']);
+  assert.deepEqual(getScheduledGalaxiesForDay(sanitized, 1, validIds), ['g1']);
+  assert.deepEqual(getScheduledGalaxiesForDay(sanitized, 6, validIds), ['g3']);
 });

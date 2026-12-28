@@ -457,8 +457,8 @@ export function UniverseHud({
         </div>
       )}
 
-      {/* Filtros / Legenda de domínio (rodapé esquerdo) */}
-      {!isCleanHud && (
+      {/* Filtros / Legenda de domínio (rodapé esquerdo; oculta quando um astro está aberto) */}
+      {!selectedNodeId && !isCleanHud && (
         <div className="fixed bottom-4 left-4 z-20 hidden max-w-[calc(100vw-34rem)] items-center gap-1 overflow-x-auto rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-panel)]/90 p-1 backdrop-blur-sm lg:flex">
           {FILTER_OPTIONS.map((opt) => {
             const active = statusFilter === opt.id;

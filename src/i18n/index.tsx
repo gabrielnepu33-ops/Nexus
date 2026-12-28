@@ -128,6 +128,16 @@ export function getQuestionTypeLabel(type: QuestionType, language: AppLanguage):
   return map[type];
 }
 
+export function getQuestionCategoryLabel(
+  category: 'conceptual' | 'exercise',
+  language: AppLanguage
+): string {
+  if (language === 'en') {
+    return category === 'conceptual' ? 'Conceptual' : 'Exercise';
+  }
+  return category === 'conceptual' ? 'Conceitual' : 'Exercício';
+}
+
 export function getRatingLabel(rating: ReviewRating, language: AppLanguage): string {
   if (language === 'en') {
     const map: Record<ReviewRating, string> = {

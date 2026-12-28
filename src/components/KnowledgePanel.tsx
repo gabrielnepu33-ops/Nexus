@@ -31,6 +31,7 @@ import type {
   NoteEntry,
   PanelTab,
   Question,
+  QuestionCategory,
   QuestionType,
   ReviewHistoryItem,
 } from '../types/nexus';
@@ -60,6 +61,7 @@ import {
   getConnectionTypeLabel,
   getMasteryLabel,
   getNodeTypeLabel,
+  getQuestionCategoryLabel,
   getQuestionTypeLabel,
   getRatingLabel,
   SKIN_OPTION_EN,
@@ -181,6 +183,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const [showQuestionForm, setShowQuestionForm] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [qType, setQType] = useState<QuestionType>('open');
+  const [qCategory, setQCategory] = useState<QuestionCategory | ''>('');
   const [qText, setQText] = useState('');
   const [qAnswer, setQAnswer] = useState('');
   const [qOptions, setQOptions] = useState<string[]>(['', '', '', '']);
@@ -440,6 +443,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const resetQuestionForm = () => {
     setEditingQuestionId(null);
     setQType('open');
+    setQCategory('');
     setQText('');
     setQAnswer('');
     setQOptions(['', '', '', '']);
@@ -457,6 +461,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     clearPendingQuestionImages();
     setEditingQuestionId(q.id);
     setQType(q.questionType);
+    setQCategory(q.category ?? '');
     setQText(q.questionText);
     setQAnswer(q.answerText);
     setQOptions(q.options && q.options.length > 0 ? [...q.options] : ['', '', '', '']);
@@ -500,6 +505,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
 
     const payload: Partial<Question> = {
       questionType: qType,
+      category: qCategory || undefined,
       questionText: trimmedQ,
       answerText:
         trimmedA ||
@@ -1564,6 +1570,50 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 </div>
 
                 <div>
+                  <span className="mb-1.5 block text-xs text-[#94A3B8]">
+                    {tr('Tag da pergunta (opcional)', 'Question tag (optional)')}
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQCategory('')}
+                      aria-pressed={qCategory === ''}
+                      className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        qCategory === ''
+                          ? 'border-[var(--nexus-accent)]/60 bg-[var(--nexus-elevated)] text-[#E6EDF7]'
+                          : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      }`}
+                    >
+                      {tr('Sem tag', 'No tag')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQCategory('conceptual')}
+                      aria-pressed={qCategory === 'conceptual'}
+                      className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        qCategory === 'conceptual'
+                          ? 'border-sky-400/60 bg-sky-400/15 text-sky-200'
+                          : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      }`}
+                    >
+                      {getQuestionCategoryLabel('conceptual', language)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQCategory('exercise')}
+                      aria-pressed={qCategory === 'exercise'}
+                      className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        qCategory === 'exercise'
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      }`}
+                    >
+                      {getQuestionCategoryLabel('exercise', language)}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
                   <label htmlFor="q-text" className="mb-1 block text-xs text-[#94A3B8]">
                     {qType === 'fill_blank'
                       ? tr('Frase com lacuna (use _____)', 'Sentence with blank (use _____)')
@@ -1815,10 +1865,23 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                       className="rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-surface)] p-3.5"
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-                        <span>
-                          {getQuestionTypeLabel(q.questionType, language)} ·{' '}
-                          {tr(`Nível ${q.difficulty}`, `Level ${q.difficulty}`)}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {getQuestionTypeLabel(q.questionType, language)} ·{' '}
+                            {tr(`Nível ${q.difficulty}`, `Level ${q.difficulty}`)}
+                          </span>
+                          {q.category && (
+                            <span
+                              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${
+                                q.category === 'conceptual'
+                                  ? 'border-sky-400/40 bg-sky-400/12 text-sky-200'
+                                  : 'border-amber-500/40 bg-amber-500/12 text-amber-200'
+                              }`}
+                            >
+                              {getQuestionCategoryLabel(q.category, language)}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"

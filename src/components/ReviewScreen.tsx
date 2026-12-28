@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
+  CalendarDays,
   Check,
   CheckCircle2,
   Compass,
   Eye,
+  PenLine,
   Play,
   RotateCcw,
   SlidersHorizontal,
@@ -23,10 +26,16 @@ import { previewRatingIntervals } from '../engine/fsrs';
 import {
   buildReviewQueue,
   computeGalaxyQuestionStats,
+  createEmptyWeeklySchedule,
   getRelatedReviewNodeIds,
+  getScheduledGalaxiesForDay,
+  getWeekdayIndexFromDate,
+  WEEKDAY_ORDER,
   type NodeReviewScope,
+  type WeekdayIndex,
+  type WeeklyReviewSchedule,
 } from '../engine/reviewQueue';
-import { getRatingLabel, useI18n } from '../i18n';
+import { getQuestionCategoryLabel, getRatingLabel, useI18n } from '../i18n';
 
 interface ReviewScreenProps {
   galaxies: Galaxy[];
@@ -35,12 +44,25 @@ interface ReviewScreenProps {
   questions: Question[];
   learningStates: Record<string, LearningState>;
   initialFocus: { nodeId: string; scope: NodeReviewScope } | null;
+  weeklySchedule?: WeeklyReviewSchedule;
+  onChangeWeeklySchedule?: (next: WeeklyReviewSchedule) => void;
   onRateQuestion: (question: Question, rating: ReviewRating, responseTimeMs: number) => void;
   onLocateNode: (nodeId: string) => void;
   onBackToUniverse: () => void;
 }
 
 type ReviewMode = 'standard' | 'custom';
+type CustomSourceMode = 'manual' | 'weekday';
+
+const WEEKDAY_LABELS: Record<WeekdayIndex, { shortPt: string; shortEn: string; fullPt: string; fullEn: string }> = {
+  0: { shortPt: 'Dom', shortEn: 'Sun', fullPt: 'Domingo', fullEn: 'Sunday' },
+  1: { shortPt: 'Seg', shortEn: 'Mon', fullPt: 'Segunda-feira', fullEn: 'Monday' },
+  2: { shortPt: 'Ter', shortEn: 'Tue', fullPt: 'Terça-feira', fullEn: 'Tuesday' },
+  3: { shortPt: 'Qua', shortEn: 'Wed', fullPt: 'Quarta-feira', fullEn: 'Wednesday' },
+  4: { shortPt: 'Qui', shortEn: 'Thu', fullPt: 'Quinta-feira', fullEn: 'Thursday' },
+  5: { shortPt: 'Sex', shortEn: 'Fri', fullPt: 'Sexta-feira', fullEn: 'Friday' },
+  6: { shortPt: 'Sáb', shortEn: 'Sat', fullPt: 'Sábado', fullEn: 'Saturday' },
+};
 
 const RATING_CONFIG: Array<{
   rating: ReviewRating;
@@ -81,6 +103,8 @@ export function ReviewScreen({
   questions,
   learningStates,
   initialFocus,
+  weeklySchedule,
+  onChangeWeeklySchedule,
   onRateQuestion,
   onLocateNode,
   onBackToUniverse,
@@ -94,7 +118,15 @@ export function ReviewScreen({
   const [focusScope, setFocusScope] = useState<NodeReviewScope>(initialFocus?.scope ?? 'self');
   const [onlyDue, setOnlyDue] = useState<boolean>(!initialFocus);
 
-  // Estado da revisão personalizada (conjunto específico de galáxias + pendentes/tudo)
+  // Estado da revisão personalizada (seleção livre ou plano por dia da semana)
+  const [customSourceMode, setCustomSourceMode] = useState<CustomSourceMode>('manual');
+  const todayWeekday = useMemo<WeekdayIndex>(() => getWeekdayIndexFromDate(), []);
+  const [selectedWeekday, setSelectedWeekday] = useState<WeekdayIndex>(todayWeekday);
+  const [localWeeklySchedule, setLocalWeeklySchedule] = useState<WeeklyReviewSchedule>(() =>
+    createEmptyWeeklySchedule()
+  );
+  const effectiveWeeklySchedule = weeklySchedule ?? localWeeklySchedule;
+
   const [customGalaxyIds, setCustomGalaxyIds] = useState<string[]>(() =>
     galaxies.map((g) => g.id)
   );
@@ -183,38 +215,91 @@ export function ReviewScreen({
     [galaxies, nodes, questions, learningStates]
   );
 
+  const validGalaxyIdSet = useMemo(() => new Set(galaxies.map((g) => g.id)), [galaxies]);
+
+  const activeCustomGalaxyIds = useMemo(() => {
+    if (customSourceMode === 'weekday') {
+      return getScheduledGalaxiesForDay(effectiveWeeklySchedule, selectedWeekday, validGalaxyIdSet);
+    }
+    return customGalaxyIds;
+  }, [customSourceMode, effectiveWeeklySchedule, selectedWeekday, validGalaxyIdSet, customGalaxyIds]);
+
   const customPreviewDueCount = useMemo(
     () =>
       buildReviewQueue(questions, nodes, learningStates, {
-        galaxyIds: customGalaxyIds,
+        galaxyIds: activeCustomGalaxyIds,
         strictGalaxySelection: true,
         onlyDue: true,
       }).length,
-    [questions, nodes, learningStates, customGalaxyIds]
+    [questions, nodes, learningStates, activeCustomGalaxyIds]
   );
 
   const customPreviewTotalCount = useMemo(
     () =>
       buildReviewQueue(questions, nodes, learningStates, {
-        galaxyIds: customGalaxyIds,
+        galaxyIds: activeCustomGalaxyIds,
         strictGalaxySelection: true,
         onlyDue: false,
       }).length,
-    [questions, nodes, learningStates, customGalaxyIds]
+    [questions, nodes, learningStates, activeCustomGalaxyIds]
   );
 
   const customPreviewCount = customOnlyDue ? customPreviewDueCount : customPreviewTotalCount;
 
   const selectedCustomGalaxies = useMemo(
-    () => galaxies.filter((g) => customGalaxyIds.includes(g.id)),
-    [galaxies, customGalaxyIds]
+    () => galaxies.filter((g) => activeCustomGalaxyIds.includes(g.id)),
+    [galaxies, activeCustomGalaxyIds]
   );
 
+  const updateWeeklyDayGalaxies = (day: WeekdayIndex, nextIds: string[]) => {
+    const nextSchedule: WeeklyReviewSchedule = {
+      ...effectiveWeeklySchedule,
+      [day]: nextIds,
+    };
+    if (onChangeWeeklySchedule) {
+      onChangeWeeklySchedule(nextSchedule);
+    } else {
+      setLocalWeeklySchedule(nextSchedule);
+    }
+  };
+
   const toggleCustomGalaxy = (galaxyId: string) => {
+    if (customSourceMode === 'weekday') {
+      const current = getScheduledGalaxiesForDay(
+        effectiveWeeklySchedule,
+        selectedWeekday,
+        validGalaxyIdSet
+      );
+      const next = current.includes(galaxyId)
+        ? current.filter((id) => id !== galaxyId)
+        : [...current, galaxyId];
+      updateWeeklyDayGalaxies(selectedWeekday, next);
+      return;
+    }
     setCustomGalaxyIds((prev) =>
       prev.includes(galaxyId) ? prev.filter((id) => id !== galaxyId) : [...prev, galaxyId]
     );
   };
+
+  const handleSelectAllActiveCustom = () => {
+    const allIds = galaxies.map((g) => g.id);
+    if (customSourceMode === 'weekday') {
+      updateWeeklyDayGalaxies(selectedWeekday, allIds);
+    } else {
+      setCustomGalaxyIds(allIds);
+    }
+  };
+
+  const handleClearActiveCustom = () => {
+    if (customSourceMode === 'weekday') {
+      updateWeeklyDayGalaxies(selectedWeekday, []);
+    } else {
+      setCustomGalaxyIds([]);
+    }
+  };
+
+  const selectedDayMeta = WEEKDAY_LABELS[selectedWeekday];
+  const selectedDayLabel = isEn ? selectedDayMeta.fullEn : selectedDayMeta.fullPt;
 
   const handleSwitchMode = (nextMode: ReviewMode) => {
     if (nextMode === reviewMode) return;
@@ -222,7 +307,7 @@ export function ReviewScreen({
     if (nextMode === 'standard') {
       rebuildStandardQueue(filterGalaxyId, filterNodeId, focusScope, onlyDue);
     } else if (customStarted) {
-      startCustomQueue(customGalaxyIds, customOnlyDue);
+      startCustomQueue(activeCustomGalaxyIds, customOnlyDue);
     }
   };
 
@@ -509,6 +594,12 @@ export function ReviewScreen({
           {isCustomActiveSession && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#CBD5E1]">
+                {customSourceMode === 'weekday' && (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--nexus-accent)]/40 bg-[var(--nexus-accent)]/12 px-2.5 py-1 font-medium text-[#E6EDF7]">
+                    <CalendarDays className="h-3.5 w-3.5 text-[var(--nexus-accent)]" aria-hidden="true" />
+                    {selectedDayLabel}
+                  </span>
+                )}
                 {selectedCustomGalaxies.map((g) => (
                   <span
                     key={g.id}
@@ -536,11 +627,13 @@ export function ReviewScreen({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  {tr('Alterar galáxias', 'Change galaxies')}
+                  {customSourceMode === 'weekday'
+                    ? tr('Alterar plano', 'Edit schedule')
+                    : tr('Alterar galáxias', 'Change galaxies')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => startCustomQueue(customGalaxyIds, customOnlyDue)}
+                  onClick={() => startCustomQueue(activeCustomGalaxyIds, customOnlyDue)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-3 py-1.5 text-xs text-[#94A3B8] hover:text-[#E6EDF7]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -554,33 +647,155 @@ export function ReviewScreen({
         {/* Construtor da Revisão personalizada */}
         {isCustomConfigScreen ? (
           <div className="animate-tab-in space-y-6 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8">
+            {/* Alternador: Seleção livre vs Plano por dia da semana */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--nexus-border)] pb-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#E6EDF7]">
+                  {tr('Modo de organização', 'Organization mode')}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                  {tr(
+                    'Escolha galáxias manualmente agora ou defina uma rotina fixa por dia da semana.',
+                    'Pick galaxies manually now or define a fixed weekly study schedule.'
+                  )}
+                </p>
+              </div>
+              <div
+                role="tablist"
+                aria-label={tr('Modo da revisão personalizada', 'Custom review mode')}
+                className="inline-flex items-center rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-0.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={customSourceMode === 'manual'}
+                  onClick={() => setCustomSourceMode('manual')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    customSourceMode === 'manual'
+                      ? 'bg-[var(--nexus-elevated)] text-[#E6EDF7]'
+                      : 'text-[#94A3B8] hover:text-[#E6EDF7]'
+                  }`}
+                >
+                  {tr('Seleção livre', 'Manual selection')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={customSourceMode === 'weekday'}
+                  onClick={() => setCustomSourceMode('weekday')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    customSourceMode === 'weekday'
+                      ? 'bg-[var(--nexus-accent)]/20 text-[#E6EDF7]'
+                      : 'text-[#94A3B8] hover:text-[#E6EDF7]'
+                  }`}
+                >
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tr('Por dia da semana', 'By weekday')}
+                </button>
+              </div>
+            </div>
+
+            {/* Seletor dos dias da semana quando o modo semanal está ativo */}
+            {customSourceMode === 'weekday' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#CBD5E1]">
+                    {tr('Escolha o dia da semana para configurar', 'Choose a weekday to configure')}
+                  </span>
+                  {selectedWeekday !== todayWeekday && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedWeekday(todayWeekday)}
+                      className="text-[11px] font-medium text-sky-300 hover:underline"
+                    >
+                      {tr('Voltar para hoje', 'Jump to today')}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5">
+                  {WEEKDAY_ORDER.map((day) => {
+                    const meta = WEEKDAY_LABELS[day];
+                    const isSelected = selectedWeekday === day;
+                    const isToday = todayWeekday === day;
+                    const assignedCount = getScheduledGalaxiesForDay(
+                      effectiveWeeklySchedule,
+                      day,
+                      validGalaxyIdSet
+                    ).length;
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedWeekday(day)}
+                        className={`relative flex flex-col items-center rounded-lg border px-1 py-2.5 text-center transition-colors ${
+                          isSelected
+                            ? 'border-[var(--nexus-accent)] bg-[var(--nexus-accent)]/15 text-[#E6EDF7]'
+                            : 'border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] text-[#94A3B8] hover:bg-[var(--nexus-surface)] hover:text-[#CBD5E1]'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">
+                          {isEn ? meta.shortEn : meta.shortPt}
+                        </span>
+                        <span
+                          className={`mt-1 font-mono text-[10px] tabular-nums ${
+                            assignedCount > 0 ? 'text-sky-300' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {assignedCount > 0 ? assignedCount : '—'}
+                        </span>
+                        {isToday && (
+                          <span
+                            title={tr('Hoje', 'Today')}
+                            className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--nexus-accent)]"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-[#E6EDF7]">
-                    {tr(
-                      `Selecione as galáxias (${customGalaxyIds.length} de ${galaxies.length})`,
-                      `Select galaxies (${customGalaxyIds.length} of ${galaxies.length})`
-                    )}
+                    {customSourceMode === 'weekday'
+                      ? tr(
+                          `Galáxias de ${selectedDayLabel} (${activeCustomGalaxyIds.length} de ${galaxies.length})`,
+                          `${selectedDayLabel} galaxies (${activeCustomGalaxyIds.length} of ${galaxies.length})`
+                        )
+                      : tr(
+                          `Selecione as galáxias (${activeCustomGalaxyIds.length} de ${galaxies.length})`,
+                          `Select galaxies (${activeCustomGalaxyIds.length} of ${galaxies.length})`
+                        )}
                   </h2>
                   <p className="mt-0.5 text-xs text-[#94A3B8]">
-                    {tr(
-                      'Combine uma ou mais galáxias para montar uma sessão focada.',
-                      'Combine one or more galaxies to build a focused session.'
-                    )}
+                    {customSourceMode === 'weekday'
+                      ? tr(
+                          'As alterações neste dia ficam salvas automaticamente para suas próximas sessões.',
+                          'Changes for this day are saved automatically for future sessions.'
+                        )
+                      : tr(
+                          'Combine uma ou mais galáxias para montar uma sessão focada.',
+                          'Combine one or more galaxies to build a focused session.'
+                        )}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setCustomGalaxyIds(galaxies.map((g) => g.id))}
+                    onClick={handleSelectAllActiveCustom}
                     className="rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                   >
                     {tr('Selecionar todas', 'Select all')}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCustomGalaxyIds([])}
+                    onClick={handleClearActiveCustom}
                     className="rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
                   >
                     {tr('Limpar', 'Clear')}
@@ -595,7 +810,7 @@ export function ReviewScreen({
               ) : (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {galaxies.map((g) => {
-                    const selected = customGalaxyIds.includes(g.id);
+                    const selected = activeCustomGalaxyIds.includes(g.id);
                     const stats = galaxyStats[g.id] ?? {
                       galaxyId: g.id,
                       nodeCount: 0,
@@ -647,6 +862,64 @@ export function ReviewScreen({
                 </div>
               )}
             </div>
+
+            {/* Resumo visual da rotina semanal */}
+            {customSourceMode === 'weekday' && galaxies.length > 0 && (
+              <div className="border-t border-[var(--nexus-border)] pt-5">
+                <h3 className="mb-2.5 text-xs font-semibold text-[#CBD5E1]">
+                  {tr('Resumo da semana', 'Weekly overview')}
+                </h3>
+                <div className="divide-y divide-[var(--nexus-border)] rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]">
+                  {WEEKDAY_ORDER.map((day) => {
+                    const meta = WEEKDAY_LABELS[day];
+                    const dayGalaxyIds = getScheduledGalaxiesForDay(
+                      effectiveWeeklySchedule,
+                      day,
+                      validGalaxyIdSet
+                    );
+                    const dayGalaxies = galaxies.filter((g) => dayGalaxyIds.includes(g.id));
+                    const isSelected = selectedWeekday === day;
+                    const isToday = todayWeekday === day;
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => setSelectedWeekday(day)}
+                        className={`flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-xs transition-colors ${
+                          isSelected ? 'bg-[var(--nexus-elevated)]/70' : 'hover:bg-[var(--nexus-surface)]'
+                        }`}
+                      >
+                        <span className="flex w-28 shrink-0 items-center gap-1.5 font-medium text-[#E6EDF7]">
+                          <span>{isEn ? meta.fullEn : meta.fullPt}</span>
+                          {isToday && (
+                            <span className="text-[10px] font-normal text-[var(--nexus-accent)]">
+                              ({tr('hoje', 'today')})
+                            </span>
+                          )}
+                        </span>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                          {dayGalaxies.length === 0 ? (
+                            <span className="text-[#64748B]">{tr('Sem galáxias', 'No galaxies')}</span>
+                          ) : (
+                            dayGalaxies.map((g) => (
+                              <span key={g.id} className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: g.color }}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{g.name}</span>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Escolha entre somente pendentes ou tudo */}
             <div className="border-t border-[var(--nexus-border)] pt-5">
@@ -709,10 +982,17 @@ export function ReviewScreen({
             {/* Resumo e botão iniciar */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--nexus-border)] pt-5">
               <div className="text-xs text-[#94A3B8] tabular-nums">
-                {customGalaxyIds.length === 0 ? (
-                  tr(
-                    'Selecione pelo menos uma galáxia para iniciar.',
-                    'Select at least one galaxy to start.'
+                {activeCustomGalaxyIds.length === 0 ? (
+                  customSourceMode === 'weekday' ? (
+                    tr(
+                      `Selecione pelo menos uma galáxia para ${selectedDayLabel}.`,
+                      `Select at least one galaxy for ${selectedDayLabel}.`
+                    )
+                  ) : (
+                    tr(
+                      'Selecione pelo menos uma galáxia para iniciar.',
+                      'Select at least one galaxy to start.'
+                    )
                   )
                 ) : customPreviewCount === 0 ? (
                   <span>
@@ -736,16 +1016,18 @@ export function ReviewScreen({
                   <span>
                     <strong className="text-[#E6EDF7]">{customPreviewCount}</strong>{' '}
                     {customPreviewCount === 1 ? 'question ready' : 'questions ready'} for review
-                    across <strong className="text-[#E6EDF7]">{customGalaxyIds.length}</strong>{' '}
-                    {customGalaxyIds.length === 1 ? 'galaxy' : 'galaxies'}.
+                    across <strong className="text-[#E6EDF7]">{activeCustomGalaxyIds.length}</strong>{' '}
+                    {activeCustomGalaxyIds.length === 1 ? 'galaxy' : 'galaxies'}
+                    {customSourceMode === 'weekday' ? ` (${selectedDayLabel})` : ''}.
                   </span>
                 ) : (
                   <span>
                     <strong className="text-[#E6EDF7]">{customPreviewCount}</strong>{' '}
                     {customPreviewCount === 1 ? 'pergunta pronta' : 'perguntas prontas'} para
                     revisão em{' '}
-                    <strong className="text-[#E6EDF7]">{customGalaxyIds.length}</strong>{' '}
-                    {customGalaxyIds.length === 1 ? 'galáxia' : 'galáxias'}.
+                    <strong className="text-[#E6EDF7]">{activeCustomGalaxyIds.length}</strong>{' '}
+                    {activeCustomGalaxyIds.length === 1 ? 'galáxia' : 'galáxias'}
+                    {customSourceMode === 'weekday' ? ` (${selectedDayLabel})` : ''}.
                   </span>
                 )}
               </div>
@@ -753,11 +1035,13 @@ export function ReviewScreen({
               <button
                 type="button"
                 disabled={customPreviewCount === 0}
-                onClick={() => startCustomQueue(customGalaxyIds, customOnlyDue)}
+                onClick={() => startCustomQueue(activeCustomGalaxyIds, customOnlyDue)}
                 className="inline-flex items-center gap-2 rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-[var(--nexus-accent-ink)] transition-colors hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Play className="h-4 w-4" aria-hidden="true" />
-                {tr('Iniciar revisão personalizada', 'Start custom review')}
+                {customSourceMode === 'weekday'
+                  ? tr(`Revisar ${selectedDayLabel}`, `Review ${selectedDayLabel}`)
+                  : tr('Iniciar revisão personalizada', 'Start custom review')}
               </button>
             </div>
           </div>
@@ -813,7 +1097,7 @@ export function ReviewScreen({
                           type="button"
                           onClick={() => {
                             setCustomOnlyDue(false);
-                            startCustomQueue(customGalaxyIds, false);
+                            startCustomQueue(activeCustomGalaxyIds, false);
                           }}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-4 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-sky-300"
                         >
@@ -830,7 +1114,9 @@ export function ReviewScreen({
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-4 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)]"
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
-                        {tr('Alterar galáxias', 'Change galaxies')}
+                        {customSourceMode === 'weekday'
+                          ? tr('Alterar plano', 'Edit schedule')
+                          : tr('Alterar galáxias', 'Change galaxies')}
                       </button>
                     </>
                   ) : (
@@ -864,8 +1150,8 @@ export function ReviewScreen({
                 className="animate-tab-in rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-6 sm:p-8"
               >
                 {/* Localização da pergunta no universo */}
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
-                  <div className="flex items-center gap-2">
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className="h-2 w-2 rounded-full"
                       style={{ backgroundColor: currentGalaxy?.color ?? '#38BDF8' }}
@@ -874,6 +1160,22 @@ export function ReviewScreen({
                     <span>{currentGalaxy?.name}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-medium text-[#E6EDF7]">{currentNode?.name}</span>
+                    {currentQuestion.category && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          currentQuestion.category === 'conceptual'
+                            ? 'border-sky-400/45 bg-sky-400/15 text-sky-200'
+                            : 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+                        }`}
+                      >
+                        {currentQuestion.category === 'conceptual' ? (
+                          <BookOpen className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                          <PenLine className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {getQuestionCategoryLabel(currentQuestion.category, language)}
+                      </span>
+                    )}
                   </div>
                   {currentNode && (
                     <button
