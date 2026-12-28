@@ -145,12 +145,90 @@ function buildAppMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+const SYNC_CONFIG_FILENAME = 'sync-config.json';
+const SYNC_DATA_FILENAME = 'nexus-sync.json';
+
+function getSyncConfigPath() {
+  return path.join(getDataDir(), SYNC_CONFIG_FILENAME);
+}
+
+function loadSyncConfig() {
+  try {
+    const raw = fs.readFileSync(getSyncConfigPath(), 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      return {
+        folderPath: null,
+        autoSync: true,
+        lastSyncedMtimeMs: 0,
+        lastSyncedUpdatedAt: null,
+        lastSyncedAt: null,
+        lastSyncedDevice: null,
+      };
+    }
+    return {
+      folderPath: typeof parsed.folderPath === 'string' && parsed.folderPath.trim() ? parsed.folderPath : null,
+      autoSync: parsed.autoSync !== false,
+      lastSyncedMtimeMs: Number.isFinite(parsed.lastSyncedMtimeMs) ? parsed.lastSyncedMtimeMs : 0,
+      lastSyncedUpdatedAt: typeof parsed.lastSyncedUpdatedAt === 'string' ? parsed.lastSyncedUpdatedAt : null,
+      lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
+      lastSyncedDevice: typeof parsed.lastSyncedDevice === 'string' ? parsed.lastSyncedDevice : null,
+    };
+  } catch {
+    return {
+      folderPath: null,
+      autoSync: true,
+      lastSyncedMtimeMs: 0,
+      lastSyncedUpdatedAt: null,
+      lastSyncedAt: null,
+      lastSyncedDevice: null,
+    };
+  }
+}
+
+function saveSyncConfig(cfg) {
+  writeFileAtomic(getSyncConfigPath(), JSON.stringify(cfg, null, 2));
+}
+
+function getSyncFileInfo(folderPath) {
+  if (!folderPath) {
+    return { exists: false, folderExists: false, filePath: null, mtimeMs: 0, sizeBytes: 0 };
+  }
+  const folderExists = fs.existsSync(folderPath);
+  const filePath = path.join(folderPath, SYNC_DATA_FILENAME);
+  if (!folderExists || !fs.existsSync(filePath)) {
+    return { exists: false, folderExists, filePath, mtimeMs: 0, sizeBytes: 0 };
+  }
+  try {
+    const stat = fs.statSync(filePath);
+    return {
+      exists: stat.isFile(),
+      folderExists: true,
+      filePath,
+      mtimeMs: stat.mtimeMs,
+      sizeBytes: stat.size,
+    };
+  } catch {
+    return { exists: false, folderExists, filePath, mtimeMs: 0, sizeBytes: 0 };
+  }
+}
+
+function getDefaultDeviceName() {
+  try {
+    const os = require('node:os');
+    return os.hostname() || `${process.platform}-desktop`;
+  } catch {
+    return `${process.platform}-desktop`;
+  }
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('nexus:get-info', () => ({
     isDesktop: true,
     platform: process.platform,
     dataPath: getDataDir(),
     appVersion: app.getVersion(),
+    deviceName: getDefaultDeviceName(),
   }));
 
   ipcMain.handle('nexus:reveal-data-folder', async () => {
@@ -208,6 +286,171 @@ function registerIpcHandlers() {
     } catch {
       return { ok: false };
     }
+  });
+
+  // === Pasta sincronizada (Syncthing / Dropbox / OneDrive / Google Drive) ===
+  ipcMain.handle('nexus:sync-get-status', () => {
+    const config = loadSyncConfig();
+    const fileInfo = getSyncFileInfo(config.folderPath);
+    return {
+      config,
+      file: fileInfo,
+      deviceName: getDefaultDeviceName(),
+    };
+  });
+
+  ipcMain.handle('nexus:sync-choose-folder', async () => {
+    const current = loadSyncConfig();
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Escolher pasta sincronizada do NEXUS',
+      defaultPath: current.folderPath || app.getPath('home'),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths?.[0]) {
+      return { status: 'cancelled' };
+    }
+    try {
+      const folderPath = result.filePaths[0];
+      fs.mkdirSync(folderPath, { recursive: true });
+      const nextConfig = {
+        ...current,
+        folderPath,
+        lastSyncedMtimeMs: 0,
+        lastSyncedUpdatedAt: null,
+        lastSyncedAt: null,
+        lastSyncedDevice: null,
+      };
+      saveSyncConfig(nextConfig);
+      return {
+        status: 'ok',
+        config: nextConfig,
+        file: getSyncFileInfo(folderPath),
+        deviceName: getDefaultDeviceName(),
+      };
+    } catch (err) {
+      return { status: 'error', error: String(err?.message || err) };
+    }
+  });
+
+  ipcMain.handle('nexus:sync-update-config', (_event, patch) => {
+    const current = loadSyncConfig();
+    const nextConfig = {
+      ...current,
+      ...(typeof patch?.autoSync === 'boolean' ? { autoSync: patch.autoSync } : {}),
+    };
+    saveSyncConfig(nextConfig);
+    return {
+      config: nextConfig,
+      file: getSyncFileInfo(nextConfig.folderPath),
+      deviceName: getDefaultDeviceName(),
+    };
+  });
+
+  ipcMain.handle('nexus:sync-clear-folder', () => {
+    const nextConfig = {
+      folderPath: null,
+      autoSync: true,
+      lastSyncedMtimeMs: 0,
+      lastSyncedUpdatedAt: null,
+      lastSyncedAt: null,
+      lastSyncedDevice: null,
+    };
+    saveSyncConfig(nextConfig);
+    return {
+      config: nextConfig,
+      file: getSyncFileInfo(null),
+      deviceName: getDefaultDeviceName(),
+    };
+  });
+
+  ipcMain.handle('nexus:sync-reveal-folder', async () => {
+    const current = loadSyncConfig();
+    if (!current.folderPath) return { ok: false, error: 'Nenhuma pasta configurada.' };
+    if (!fs.existsSync(current.folderPath)) return { ok: false, error: 'Pasta não encontrada.' };
+    const err = await shell.openPath(current.folderPath);
+    return { ok: !err, error: err || undefined };
+  });
+
+  ipcMain.handle('nexus:sync-read-file', () => {
+    const current = loadSyncConfig();
+    const fileInfo = getSyncFileInfo(current.folderPath);
+    if (!fileInfo.exists || !fileInfo.filePath) {
+      return { status: 'missing', file: fileInfo, config: current };
+    }
+    try {
+      const json = fs.readFileSync(fileInfo.filePath, 'utf-8');
+      return { status: 'ok', json, file: fileInfo, config: current };
+    } catch (err) {
+      return { status: 'error', error: String(err?.message || err), file: fileInfo, config: current };
+    }
+  });
+
+  ipcMain.handle('nexus:sync-write-file', (_event, payload) => {
+    const current = loadSyncConfig();
+    if (!current.folderPath) {
+      return { status: 'error', error: 'Nenhuma pasta configurada.' };
+    }
+    if (!payload || typeof payload.json !== 'string') {
+      return { status: 'error', error: 'Conteúdo inválido.' };
+    }
+    try {
+      if (!fs.existsSync(current.folderPath)) {
+        return { status: 'error', error: 'Pasta sincronizada não encontrada.' };
+      }
+      const existing = getSyncFileInfo(current.folderPath);
+      const force = Boolean(payload.force);
+      if (
+        !force &&
+        existing.exists &&
+        current.lastSyncedMtimeMs > 0 &&
+        existing.mtimeMs > current.lastSyncedMtimeMs + 500
+      ) {
+        return {
+          status: 'remote_newer',
+          file: existing,
+          config: current,
+        };
+      }
+      const filePath = path.join(current.folderPath, SYNC_DATA_FILENAME);
+      writeFileAtomic(filePath, payload.json);
+      const updatedFile = getSyncFileInfo(current.folderPath);
+      const nextConfig = {
+        ...current,
+        lastSyncedMtimeMs: updatedFile.mtimeMs,
+        lastSyncedUpdatedAt:
+          typeof payload.updatedAt === 'string' ? payload.updatedAt : new Date().toISOString(),
+        lastSyncedAt: new Date().toISOString(),
+        lastSyncedDevice:
+          typeof payload.deviceName === 'string' ? payload.deviceName : getDefaultDeviceName(),
+      };
+      saveSyncConfig(nextConfig);
+      return {
+        status: 'ok',
+        file: updatedFile,
+        config: nextConfig,
+      };
+    } catch (err) {
+      return { status: 'error', error: String(err?.message || err) };
+    }
+  });
+
+  ipcMain.handle('nexus:sync-mark-pulled', (_event, payload) => {
+    const current = loadSyncConfig();
+    const fileInfo = getSyncFileInfo(current.folderPath);
+    const nextConfig = {
+      ...current,
+      lastSyncedMtimeMs:
+        Number.isFinite(payload?.mtimeMs) && payload.mtimeMs > 0
+          ? payload.mtimeMs
+          : fileInfo.mtimeMs,
+      lastSyncedUpdatedAt:
+        typeof payload?.updatedAt === 'string' ? payload.updatedAt : current.lastSyncedUpdatedAt,
+      lastSyncedAt: new Date().toISOString(),
+      lastSyncedDevice:
+        typeof payload?.deviceName === 'string' ? payload.deviceName : current.lastSyncedDevice,
+    };
+    saveSyncConfig(nextConfig);
+    return { config: nextConfig, file: fileInfo };
   });
 }
 

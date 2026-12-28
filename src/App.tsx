@@ -41,6 +41,7 @@ import {
 } from './engine/storage';
 import {
   bootstrapUniverseDb,
+  buildPortableExport,
   dbClearBackgroundImage,
   dbDeleteAttachment,
   dbDeleteConnection,
@@ -76,12 +77,26 @@ import {
   type StorageHealthInfo,
 } from './engine/dbUtils';
 import {
+  chooseDesktopSyncFolder,
+  clearDesktopSyncFolder,
   getDesktopInfo,
+  getDesktopSyncStatus,
+  markDesktopSyncPulled,
   openDesktopBackup,
+  readDesktopSyncFile,
   revealDesktopDataFolder,
+  revealDesktopSyncFolder,
+  updateDesktopSyncConfig,
   writeDesktopSnapshot,
+  writeDesktopSyncFile,
   type DesktopInfo,
+  type DesktopSyncStatus,
 } from './engine/desktopBridge';
+import {
+  buildSyncEnvelope,
+  decideSyncAction,
+  parseSyncEnvelope,
+} from './engine/syncFolder';
 import { TopBar } from './components/TopBar';
 import { UniverseCanvas } from './components/UniverseCanvas';
 import { UniverseHud } from './components/UniverseHud';
@@ -99,7 +114,20 @@ export default function App() {
   const [dbReady, setDbReady] = useState(false);
   const [storageHealth, setStorageHealth] = useState<StorageHealthInfo | null>(null);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
+  const [syncStatus, setSyncStatus] = useState<DesktopSyncStatus | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
+
+  const universeRef = useRef<UniverseData>(universe);
+  useEffect(() => {
+    universeRef.current = universe;
+  }, [universe]);
+
+  const syncInFlightRef = useRef(false);
+  const syncBootDoneRef = useRef(false);
+  const suppressNextSyncPushRef = useRef(false);
+  const dirtyForSyncRef = useRef(false);
+  const lastFocusSyncCheckRef = useRef(0);
 
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('universe');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -203,8 +231,11 @@ export default function App() {
   // Detecta shell desktop nativo (Electron) sem afetar o modo navegador
   useEffect(() => {
     let active = true;
-    void getDesktopInfo().then((info) => {
-      if (active && info) setDesktopInfo(info);
+    void getDesktopInfo().then(async (info) => {
+      if (!active || !info) return;
+      setDesktopInfo(info);
+      const status = await getDesktopSyncStatus();
+      if (active && status) setSyncStatus(status);
     });
     return () => {
       active = false;
@@ -1065,6 +1096,309 @@ export default function App() {
     }
   };
 
+  // === Pasta sincronizada automática (Syncthing / Dropbox / OneDrive / Google Drive) ===
+  const pullFromSyncFolder = useCallback(
+    async (opts?: { silent?: boolean }): Promise<boolean> => {
+      if (syncInFlightRef.current) return false;
+      syncInFlightRef.current = true;
+      setSyncBusy(true);
+      try {
+        const res = await readDesktopSyncFile();
+        if (!res || res.status === 'missing') {
+          if (!opts?.silent) {
+            notify(
+              trApp(
+                'Nenhum arquivo de sincronização encontrado na pasta ainda.',
+                'No sync file found in the folder yet.'
+              )
+            );
+          }
+          return false;
+        }
+        if (res.status === 'error' || !res.json) {
+          if (!opts?.silent) {
+            notify(
+              trApp(
+                'Não foi possível ler o arquivo da pasta sincronizada.',
+                'Could not read the file from the synced folder.'
+              )
+            );
+          }
+          return false;
+        }
+        const parsed = parseSyncEnvelope(res.json);
+        if (!parsed) {
+          if (!opts?.silent) {
+            notify(
+              trApp(
+                'O arquivo de sincronização está inválido ou corrompido.',
+                'The sync file is invalid or corrupted.'
+              )
+            );
+          }
+          return false;
+        }
+
+        await replaceUniverseInDb(parsed.data);
+        suppressNextSyncPushRef.current = true;
+        dirtyForSyncRef.current = false;
+        setUniverse(parsed.data);
+        setSelectedNodeId(null);
+        setFocusedGalaxyId(null);
+        const fit = computeFitCamera(
+          parsed.data.nodes,
+          window.innerWidth,
+          window.innerHeight - 56,
+          110,
+          parsed.data.galaxies
+        );
+        cameraSeqRef.current += 1;
+        currentCameraRef.current = fit;
+        setZoomReadout(fit.zoom);
+        setTargetCamera({ camera: fit, seq: cameraSeqRef.current });
+
+        await markDesktopSyncPulled({
+          mtimeMs: res.file?.mtimeMs,
+          updatedAt: parsed.updatedAt,
+          deviceName: parsed.deviceName,
+        });
+        const nextStatus = await getDesktopSyncStatus();
+        if (nextStatus) setSyncStatus(nextStatus);
+        void refreshStorageHealth();
+        notify(
+          trApp(
+            'Dados atualizados a partir da pasta sincronizada.',
+            'Data updated from the synced folder.'
+          )
+        );
+        return true;
+      } catch {
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Falha ao carregar dados da pasta sincronizada.',
+              'Failed to load data from the synced folder.'
+            )
+          );
+        }
+        return false;
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncBusy(false);
+      }
+    },
+    [notify, refreshStorageHealth, trApp]
+  );
+
+  const pushToSyncFolder = useCallback(
+    async (opts?: { force?: boolean; silent?: boolean }): Promise<'ok' | 'remote_newer' | 'error'> => {
+      if (syncInFlightRef.current) return 'error';
+      syncInFlightRef.current = true;
+      setSyncBusy(true);
+      try {
+        const currentStatus = await getDesktopSyncStatus();
+        if (!currentStatus?.config.folderPath) return 'error';
+        const portable = await buildPortableExport(universeRef.current);
+        const updatedAt = new Date().toISOString();
+        const deviceName = currentStatus.deviceName || desktopInfo?.deviceName || 'desktop';
+        const envelope = buildSyncEnvelope(portable, deviceName, updatedAt);
+        const res = await writeDesktopSyncFile({
+          json: JSON.stringify(envelope),
+          updatedAt,
+          deviceName,
+          force: opts?.force,
+        });
+        if (!res) return 'error';
+        if (res.status === 'remote_newer') {
+          return 'remote_newer';
+        }
+        if (res.status !== 'ok') {
+          if (!opts?.silent) {
+            notify(
+              trApp(
+                'Não foi possível salvar na pasta sincronizada.',
+                'Could not save to the synced folder.'
+              )
+            );
+          }
+          return 'error';
+        }
+        dirtyForSyncRef.current = false;
+        const nextStatus = await getDesktopSyncStatus();
+        if (nextStatus) setSyncStatus(nextStatus);
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Dados enviados para a pasta sincronizada.',
+              'Data saved to the synced folder.'
+            )
+          );
+        }
+        return 'ok';
+      } catch {
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Erro ao gravar na pasta sincronizada.',
+              'Error writing to the synced folder.'
+            )
+          );
+        }
+        return 'error';
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncBusy(false);
+      }
+    },
+    [desktopInfo, notify, trApp]
+  );
+
+  const runSmartSyncCheck = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const status = await getDesktopSyncStatus();
+      if (!status) return;
+      setSyncStatus(status);
+      if (!status.config.folderPath) return;
+
+      let remoteUpdatedAt: string | null = null;
+      if (status.file.exists) {
+        const metaRead = await readDesktopSyncFile();
+        if (metaRead?.status === 'ok' && metaRead.json) {
+          const parsed = parseSyncEnvelope(metaRead.json);
+          remoteUpdatedAt = parsed?.updatedAt ?? null;
+        }
+      }
+
+      const decision = decideSyncAction({
+        fileExists: status.file.exists,
+        fileMtimeMs: status.file.mtimeMs,
+        lastSyncedMtimeMs: status.config.lastSyncedMtimeMs,
+        remoteUpdatedAt,
+        lastSyncedUpdatedAt: status.config.lastSyncedUpdatedAt,
+        hasLocalDirtyChanges: dirtyForSyncRef.current,
+      });
+
+      if (decision === 'pull') {
+        await pullFromSyncFolder({ silent: opts?.silent });
+      } else if (decision === 'push') {
+        const outcome = await pushToSyncFolder({ silent: opts?.silent });
+        if (outcome === 'remote_newer') {
+          await pullFromSyncFolder({ silent: opts?.silent });
+        }
+      } else if (!opts?.silent) {
+        notify(
+          trApp(
+            'Pasta sincronizada já está em dia.',
+            'Synced folder is already up to date.'
+          )
+        );
+      }
+    },
+    [notify, pullFromSyncFolder, pushToSyncFolder, trApp]
+  );
+
+  // Sincronização automática ao abrir o app desktop
+  useEffect(() => {
+    if (!desktopInfo || !dbReady || syncBootDoneRef.current) return;
+    syncBootDoneRef.current = true;
+    void (async () => {
+      const status = await getDesktopSyncStatus();
+      if (!status) return;
+      setSyncStatus(status);
+      if (status.config.folderPath && status.config.autoSync) {
+        await runSmartSyncCheck({ silent: true });
+      }
+    })();
+  }, [desktopInfo, dbReady, runSmartSyncCheck]);
+
+  // Envia automaticamente alterações locais para a pasta sincronizada (debounce 4s)
+  useEffect(() => {
+    if (!desktopInfo || !dbReady || !syncBootDoneRef.current) return;
+    if (suppressNextSyncPushRef.current) {
+      suppressNextSyncPushRef.current = false;
+      return;
+    }
+    if (!syncStatus?.config.folderPath || !syncStatus.config.autoSync) return;
+
+    dirtyForSyncRef.current = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const outcome = await pushToSyncFolder({ silent: true });
+        if (outcome === 'remote_newer') {
+          await pullFromSyncFolder({ silent: true });
+        }
+      })();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [desktopInfo, dbReady, universe, syncStatus?.config.folderPath, syncStatus?.config.autoSync, pushToSyncFolder, pullFromSyncFolder]);
+
+  // Verifica se outro PC atualizou o arquivo ao retornar para a janela do NEXUS
+  useEffect(() => {
+    if (!desktopInfo || !dbReady || !syncStatus?.config.folderPath || !syncStatus.config.autoSync) {
+      return;
+    }
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncCheckRef.current < 8000) return;
+      lastFocusSyncCheckRef.current = now;
+      void runSmartSyncCheck({ silent: true });
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [desktopInfo, dbReady, syncStatus?.config.folderPath, syncStatus?.config.autoSync, runSmartSyncCheck]);
+
+  const handleChooseSyncFolder = async () => {
+    const res = await chooseDesktopSyncFolder();
+    if (!res || res.status === 'cancelled') return;
+    if (res.status !== 'ok') {
+      notify(
+        trApp(
+          'Não foi possível configurar a pasta sincronizada.',
+          'Could not configure the synced folder.'
+        )
+      );
+      return;
+    }
+    const status = await getDesktopSyncStatus();
+    if (status) setSyncStatus(status);
+    notify(
+      trApp(
+        'Pasta sincronizada conectada. Verificando dados...',
+        'Synced folder connected. Checking data...'
+      )
+    );
+    await runSmartSyncCheck({ silent: false });
+  };
+
+  const handleToggleAutoSync = async (enabled: boolean) => {
+    const next = await updateDesktopSyncConfig({ autoSync: enabled });
+    if (next) setSyncStatus(next);
+  };
+
+  const handleClearSyncFolder = async () => {
+    const next = await clearDesktopSyncFolder();
+    if (next) setSyncStatus(next);
+    dirtyForSyncRef.current = false;
+    notify(
+      trApp(
+        'Sincronização de pasta desativada.',
+        'Folder sync disconnected.'
+      )
+    );
+  };
+
+  const handleRevealSyncFolder = async () => {
+    const ok = await revealDesktopSyncFolder();
+    if (!ok) {
+      notify(
+        trApp(
+          'Não foi possível abrir a pasta sincronizada.',
+          'Could not open the synced folder.'
+        )
+      );
+    }
+  };
+
   const handleResetSeed = () => {
     const fresh = createSeedUniverse();
     void replaceUniverseInDb(fresh).then(() => refreshStorageHealth());
@@ -1488,6 +1822,8 @@ export default function App() {
           attachmentCount={attachmentCount}
           storageHealth={storageHealth}
           desktopInfo={desktopInfo}
+          syncStatus={syncStatus}
+          syncBusy={syncBusy}
           onLocateNode={handleLocateNode}
           onStartReviewNode={(nodeId) => {
             setReviewFocus({ nodeId, scope: 'self' });
@@ -1512,6 +1848,55 @@ export default function App() {
             desktopInfo
               ? () => {
                   void handleRevealDataFolder();
+                }
+              : undefined
+          }
+          onChooseSyncFolder={
+            desktopInfo
+              ? () => {
+                  void handleChooseSyncFolder();
+                }
+              : undefined
+          }
+          onSyncNow={
+            desktopInfo
+              ? () => {
+                  void runSmartSyncCheck({ silent: false });
+                }
+              : undefined
+          }
+          onPushSync={
+            desktopInfo
+              ? () => {
+                  void pushToSyncFolder({ force: true, silent: false });
+                }
+              : undefined
+          }
+          onPullSync={
+            desktopInfo
+              ? () => {
+                  void pullFromSyncFolder({ silent: false });
+                }
+              : undefined
+          }
+          onToggleAutoSync={
+            desktopInfo
+              ? (enabled) => {
+                  void handleToggleAutoSync(enabled);
+                }
+              : undefined
+          }
+          onRevealSyncFolder={
+            desktopInfo
+              ? () => {
+                  void handleRevealSyncFolder();
+                }
+              : undefined
+          }
+          onClearSyncFolder={
+            desktopInfo
+              ? () => {
+                  void handleClearSyncFolder();
                 }
               : undefined
           }

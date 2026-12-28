@@ -1,5 +1,17 @@
 import { useRef } from 'react';
-import { Compass, Download, FolderOpen, HardDrive, Play, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
+import {
+  Compass,
+  Download,
+  FolderOpen,
+  FolderSync,
+  HardDrive,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Unlink,
+  Upload,
+} from 'lucide-react';
 import type {
   Galaxy,
   KnowledgeNode,
@@ -13,7 +25,7 @@ import {
   type GalaxyMasterySummary,
 } from '../engine/mastery';
 import { formatBytes, type StorageHealthInfo } from '../engine/dbUtils';
-import type { DesktopInfo } from '../engine/desktopBridge';
+import type { DesktopInfo, DesktopSyncStatus } from '../engine/desktopBridge';
 import { getMasteryLabel, useI18n } from '../i18n';
 
 interface DiagnosticsScreenProps {
@@ -27,6 +39,8 @@ interface DiagnosticsScreenProps {
   attachmentCount: number;
   storageHealth: StorageHealthInfo | null;
   desktopInfo?: DesktopInfo | null;
+  syncStatus?: DesktopSyncStatus | null;
+  syncBusy?: boolean;
   onLocateNode: (nodeId: string) => void;
   onStartReviewNode: (nodeId: string) => void;
   onStartReviewAll: () => void;
@@ -34,6 +48,13 @@ interface DiagnosticsScreenProps {
   onImportJson: (file: File) => void;
   onOpenDesktopBackup?: () => void;
   onRevealDataFolder?: () => void;
+  onChooseSyncFolder?: () => void;
+  onSyncNow?: () => void;
+  onPushSync?: () => void;
+  onPullSync?: () => void;
+  onToggleAutoSync?: (enabled: boolean) => void;
+  onRevealSyncFolder?: () => void;
+  onClearSyncFolder?: () => void;
   onRequestPersist: () => void;
   onResetSeed: () => void;
 }
@@ -51,6 +72,8 @@ export function DiagnosticsScreen({
   attachmentCount,
   storageHealth,
   desktopInfo,
+  syncStatus,
+  syncBusy = false,
   onLocateNode,
   onStartReviewNode,
   onStartReviewAll,
@@ -58,6 +81,13 @@ export function DiagnosticsScreen({
   onImportJson,
   onOpenDesktopBackup,
   onRevealDataFolder,
+  onChooseSyncFolder,
+  onSyncNow,
+  onPushSync,
+  onPullSync,
+  onToggleAutoSync,
+  onRevealSyncFolder,
+  onClearSyncFolder,
   onRequestPersist,
   onResetSeed,
 }: DiagnosticsScreenProps) {
@@ -530,6 +560,162 @@ export function DiagnosticsScreen({
               )}
             </div>
           ))}
+        </section>
+
+        {/* Pasta sincronizada entre computadores (Syncthing / Dropbox / OneDrive / Google Drive) */}
+        <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <FolderSync className="mt-0.5 h-5 w-5 shrink-0 text-[var(--nexus-accent)]" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[#E6EDF7]">
+                  {tr(
+                    'Sincronização por pasta (Syncthing, Dropbox, OneDrive ou Google Drive)',
+                    'Folder sync (Syncthing, Dropbox, OneDrive, or Google Drive)'
+                  )}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#94A3B8]">
+                  {tr(
+                    'Aponte para uma pasta sincronizada em cada computador. O NEXUS salva e carrega automaticamente o arquivo nexus-sync.json com seus astros, perguntas, revisões e anexos.',
+                    'Point each computer to the same synced folder. NEXUS automatically saves and loads nexus-sync.json with your nodes, questions, reviews, and attachments.'
+                  )}
+                </p>
+
+                {desktopInfo ? (
+                  syncStatus?.config.folderPath ? (
+                    <div className="mt-2.5 space-y-1.5">
+                      <p className="break-all font-mono text-[11px] text-[#7DD3FC]">
+                        {syncStatus.config.folderPath}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-[#CBD5E1] tabular-nums">
+                        <span>
+                          {syncStatus.file.exists
+                            ? `${formatBytes(syncStatus.file.sizeBytes)} · nexus-sync.json`
+                            : tr('Aguardando primeiro envio', 'Waiting for first upload')}
+                        </span>
+                        {syncStatus.config.lastSyncedAt && (
+                          <>
+                            <span className="text-[#475569]">·</span>
+                            <span>
+                              {tr('Última sincronização:', 'Last sync:')}{' '}
+                              {new Date(syncStatus.config.lastSyncedAt).toLocaleString(
+                                isEn ? 'en-US' : 'pt-BR',
+                                { dateStyle: 'short', timeStyle: 'short' }
+                              )}
+                            </span>
+                          </>
+                        )}
+                        {syncStatus.config.lastSyncedDevice && (
+                          <>
+                            <span className="text-[#475569]">·</span>
+                            <span>{syncStatus.config.lastSyncedDevice}</span>
+                          </>
+                        )}
+                      </div>
+                      <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-[#CBD5E1]">
+                        <input
+                          type="checkbox"
+                          checked={syncStatus.config.autoSync}
+                          onChange={(e) => onToggleAutoSync?.(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-[var(--nexus-border-strong)] accent-[var(--nexus-accent)]"
+                        />
+                        {tr(
+                          'Sincronizar automaticamente ao abrir, editar e voltar para o app',
+                          'Auto-sync on open, edit, and window focus'
+                        )}
+                      </label>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#64748B]">
+                      {tr(
+                        'Recomendado para Windows + Linux: Syncthing (gratuito, privado e sem limite de tamanho para PDFs). Nenhuma pasta selecionada ainda.',
+                        'Recommended for Windows + Linux: Syncthing (free, private, with no file size limits for PDFs). No folder selected yet.'
+                      )}
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-2 text-xs text-[#64748B]">
+                    {tr(
+                      'A sincronização automática por pasta está disponível no aplicativo desktop (.exe e .AppImage). No navegador, use os botões Salvar no computador e Importar acima.',
+                      'Automatic folder sync is available in the desktop app (.exe and .AppImage). In the browser, use Save to computer and Import above.'
+                    )}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {desktopInfo && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  onClick={onChooseSyncFolder}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--nexus-accent)] px-3 py-2 text-xs font-semibold text-[var(--nexus-accent-ink)] hover:bg-[var(--nexus-accent-hover)] disabled:opacity-50"
+                >
+                  <FolderSync className="h-3.5 w-3.5" aria-hidden="true" />
+                  {syncStatus?.config.folderPath
+                    ? tr('Trocar pasta', 'Change folder')
+                    : tr('Escolher pasta', 'Choose folder')}
+                </button>
+
+                {syncStatus?.config.folderPath && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={onSyncNow}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#E6EDF7] hover:bg-[var(--nexus-elevated)] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 text-sky-400 ${syncBusy ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      {tr('Sincronizar agora', 'Sync now')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={onPushSync}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] disabled:opacity-50"
+                      title={tr('Sobrescrever o arquivo da pasta com os dados deste computador', 'Overwrite the folder file with data from this computer')}
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      {tr('Enviar', 'Push')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={onPullSync}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)] disabled:opacity-50"
+                      title={tr('Carregar os dados do arquivo da pasta para este computador', 'Load data from the folder file onto this computer')}
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      {tr('Baixar', 'Pull')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onRevealSyncFolder}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
+                      aria-label={tr('Abrir pasta sincronizada', 'Open synced folder')}
+                      title={tr('Abrir pasta sincronizada', 'Open synced folder')}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={onClearSyncFolder}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-2 text-xs font-medium text-[#94A3B8] hover:text-rose-300 disabled:opacity-50"
+                      aria-label={tr('Desconectar pasta sincronizada', 'Disconnect synced folder')}
+                      title={tr('Desconectar pasta sincronizada', 'Disconnect synced folder')}
+                    >
+                      <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Armazenamento local IndexedDB */}
