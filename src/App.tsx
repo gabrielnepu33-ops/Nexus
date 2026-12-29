@@ -125,6 +125,7 @@ import {
   type DriveFileMetadata,
   type DriveSyncPreferences,
 } from './engine/googleDriveSync';
+import { pickRandomSkinForType, resolveNodeSkinId } from './engine/nodeSkins';
 import { TopBar } from './components/TopBar';
 import { UniverseCanvas } from './components/UniverseCanvas';
 import { UniverseHud } from './components/UniverseHud';
@@ -633,6 +634,28 @@ export default function App() {
       });
       return { ...prev, nodes: nextNodes };
     });
+  };
+
+  const handleRandomizeAllNodeSkins = () => {
+    if (universe.nodes.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const updatedCount = universe.nodes.length;
+    setUniverse((prev) => {
+      const nextNodes = prev.nodes.map((n) => {
+        const customIds = (appearance.customImagePacks?.[n.nodeType] ?? []).map((img) => img.id);
+        const currentResolved = resolveNodeSkinId(n.nodeType, n.skinId, appearance.nodeSkins);
+        const nextSkinId = pickRandomSkinForType(n.nodeType, currentResolved, customIds);
+        return { ...n, skinId: nextSkinId, updatedAt: nowIso };
+      });
+      void dbPutNodes(nextNodes);
+      return { ...prev, nodes: nextNodes };
+    });
+    notify(
+      trApp(
+        `Modelos visuais sorteados em ${updatedCount} ${updatedCount === 1 ? 'astro' : 'astros'}.`,
+        `Visual models randomized across ${updatedCount} ${updatedCount === 1 ? 'node' : 'nodes'}.`
+      )
+    );
   };
 
   const handleDeleteNode = (nodeId: string) => {
@@ -2666,12 +2689,14 @@ export default function App() {
         <SettingsScreen
           appearance={appearance}
           galaxies={universe.galaxies}
+          nodeCount={universe.nodes.length}
           onChangeAppearance={handleChangeAppearance}
           onUploadBackground={(file) => {
             void handleUploadBackground(file);
           }}
           onClearBackground={handleClearBackground}
           onResetAppearance={handleResetAppearance}
+          onRandomizeAllNodeSkins={handleRandomizeAllNodeSkins}
           onUpdateGalaxyColor={handleUpdateGalaxyColor}
           onOpenUniverse={() => setActiveScreen('universe')}
         />

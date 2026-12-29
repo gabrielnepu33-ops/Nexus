@@ -1,12 +1,96 @@
 import type { NodeType } from '../types/nexus';
+import {
+  drawExtraBlackHoleOverlay,
+  drawExtraBlackHoleSkin,
+  drawExtraMoonSkin,
+  drawExtraNeutronStarOverlay,
+  drawExtraNeutronStarSkin,
+  drawExtraPlanetOverlay,
+  drawExtraPlanetSkin,
+  drawExtraStarOverlay,
+  drawExtraSystemSkin,
+  drawExtraWhiteDwarfOverlay,
+  drawExtraWhiteDwarfSkin,
+  type SkinHelpers,
+} from './nodeSkinsExtra';
 
-export type SystemSkinId = 'classic' | 'solar_flare' | 'blue_giant' | 'red_dwarf' | 'pulsar';
-export type PlanetSkinId = 'classic' | 'terrestrial' | 'ringed_gas' | 'gas_storm' | 'ice_world';
-export type MoonSkinId = 'classic' | 'cratered' | 'crescent' | 'volcanic' | 'icy_europa';
-export type StarSkinId = 'classic' | 'radiant' | 'supernova' | 'diamond';
-export type WhiteDwarfSkinId = 'classic' | 'sirius_b' | 'crystallized' | 'cool_amber';
-export type NeutronStarSkinId = 'classic' | 'magnetar' | 'millisecond_pulsar' | 'kilonova';
-export type BlackHoleSkinId = 'classic' | 'gargantua' | 'quasar' | 'sagittarius';
+export type SystemSkinId =
+  | 'classic'
+  | 'solar_flare'
+  | 'blue_giant'
+  | 'red_dwarf'
+  | 'pulsar'
+  | 'emerald_nebula'
+  | 'violet_hypergiant'
+  | 'binary_sun'
+  | 'white_giant'
+  | 'crimson_supergiant';
+export type PlanetSkinId =
+  | 'classic'
+  | 'terrestrial'
+  | 'ringed_gas'
+  | 'gas_storm'
+  | 'ice_world'
+  | 'lava_world'
+  | 'desert_dune'
+  | 'oceanic_reef'
+  | 'amethyst_ringed'
+  | 'cyber_grid';
+export type MoonSkinId =
+  | 'classic'
+  | 'cratered'
+  | 'crescent'
+  | 'volcanic'
+  | 'icy_europa'
+  | 'blood_moon'
+  | 'titan_haze'
+  | 'jade_moon'
+  | 'amethyst_crystal'
+  | 'gold_relic';
+export type StarSkinId =
+  | 'classic'
+  | 'radiant'
+  | 'supernova'
+  | 'diamond'
+  | 'north_star'
+  | 'nebula_bloom'
+  | 'prism'
+  | 'comet_spark'
+  | 'halo_ring'
+  | 'constellation_node';
+export type WhiteDwarfSkinId =
+  | 'classic'
+  | 'sirius_b'
+  | 'crystallized'
+  | 'cool_amber'
+  | 'helix_veil'
+  | 'helium_pearl'
+  | 'rose_dwarf'
+  | 'emerald_shell'
+  | 'accreting_wd'
+  | 'frost_ember';
+export type NeutronStarSkinId =
+  | 'classic'
+  | 'magnetar'
+  | 'millisecond_pulsar'
+  | 'kilonova'
+  | 'crab_nebula'
+  | 'gamma_burst'
+  | 'emerald_x'
+  | 'golden_dipole'
+  | 'binary_pulsar'
+  | 'obsidian_star';
+export type BlackHoleSkinId =
+  | 'classic'
+  | 'gargantua'
+  | 'quasar'
+  | 'sagittarius'
+  | 'ton_618'
+  | 'void_eclipse'
+  | 'cygnus_x1'
+  | 'm87'
+  | 'hawking_halo'
+  | 'binary_bh';
 
 export interface NodeSkinSelection {
   system: SystemSkinId;
@@ -68,6 +152,11 @@ export const NODE_SKIN_CATALOG: {
     { id: 'blue_giant', name: 'Gigante Azul', description: 'Núcleo luminoso branco-azul' },
     { id: 'red_dwarf', name: 'Anã Vermelha', description: 'Brilho térmico rubi suave' },
     { id: 'pulsar', name: 'Pulsar', description: 'Jatos polares e anéis de energia' },
+    { id: 'emerald_nebula', name: 'Berçário Esmeralda', description: 'Estrela jovem em gás ionizado turquesa' },
+    { id: 'violet_hypergiant', name: 'Hipergigante Violeta', description: 'Estrela massiva púrpura com vento estelar' },
+    { id: 'binary_sun', name: 'Sistema Binário', description: 'Estrelas ouro e azul com ponte de plasma' },
+    { id: 'white_giant', name: 'Gigante Alabastro', description: 'Supergigante branca de coroa sedosa' },
+    { id: 'crimson_supergiant', name: 'Supergigante Rubra', description: 'Atmosfera turbulenta escarlate e poeira' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
   planet: [
@@ -75,6 +164,11 @@ export const NODE_SKIN_CATALOG: {
     { id: 'ringed_gas', name: 'Anelado', description: 'Planeta com anéis inclinados' },
     { id: 'gas_storm', name: 'Gigante Gasoso', description: 'Faixas atmosféricas e tempestade' },
     { id: 'ice_world', name: 'Mundo Gelado', description: 'Superfície cristalina polar' },
+    { id: 'lava_world', name: 'Mundo de Lava', description: 'Rios de magma sobre crosta de obsidiana' },
+    { id: 'desert_dune', name: 'Duna Dourada', description: 'Deserto ocre com cânion e bruma' },
+    { id: 'oceanic_reef', name: 'Oceano Esmeralda', description: 'Mares turquesa, recifes e ciclones' },
+    { id: 'amethyst_ringed', name: 'Anelado Violeta', description: 'Gigante ametista com anéis cristalinos' },
+    { id: 'cyber_grid', name: 'Ecumenópole', description: 'Malhas urbanas douradas no lado noturno' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
   moon: [
@@ -82,30 +176,59 @@ export const NODE_SKIN_CATALOG: {
     { id: 'crescent', name: 'Crescente', description: 'Fase lunar com sombra lateral' },
     { id: 'volcanic', name: 'Vulcânica', description: 'Crosta escura e veios de magma' },
     { id: 'icy_europa', name: 'Glacial', description: 'Gelo pálido com fissuras finas' },
+    { id: 'blood_moon', name: 'Lua de Sangue', description: 'Eclipse lunar carmesim com halo cobreado' },
+    { id: 'titan_haze', name: 'Bruma de Titã', description: 'Atmosfera âmbar sobre mares de metano' },
+    { id: 'jade_moon', name: 'Jade Mineral', description: 'Superfície verde-esmeralda com veios claros' },
+    { id: 'amethyst_crystal', name: 'Ametista', description: 'Lua violácea com brilhos cristalinos' },
+    { id: 'gold_relic', name: 'Relíquia Dourada', description: 'Bronze envelhecido com sulcos antigos' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
   star: [
     { id: 'radiant', name: 'Radiante', description: 'Raios cruzados e brilho estelar' },
     { id: 'supernova', name: 'Supernova', description: 'Onda de choque expansiva' },
     { id: 'diamond', name: 'Cristal', description: 'Facetas geométricas luminosas' },
+    { id: 'north_star', name: 'Polaris', description: 'Estrela-guia de 8 pontas com halo' },
+    { id: 'nebula_bloom', name: 'Flor de Nebulosa', description: 'Núcleo cercado por pétalas de plasma' },
+    { id: 'prism', name: 'Prisma', description: 'Facetas com refração espectral' },
+    { id: 'comet_spark', name: 'Centelha', description: 'Estrela com cauda luminosa curva' },
+    { id: 'halo_ring', name: 'Anel Estelar', description: 'Núcleo entre anéis orbitais finos' },
+    { id: 'constellation_node', name: 'Constelação', description: 'Trio estelar ligado por fios de luz' },
     { id: 'classic', name: 'Clássico', description: 'Estrela simples de 4 pontas' },
   ],
   white_dwarf: [
     { id: 'sirius_b', name: 'Sirius B', description: 'Núcleo branco-pérola e nebulosa ciano' },
     { id: 'crystallized', name: 'Diamante Cósmico', description: 'Facetas cristalinas de carbono-oxigênio' },
     { id: 'cool_amber', name: 'Resfriamento', description: 'Brilho degenerado champanhe quente' },
+    { id: 'helix_veil', name: 'Véu de Hélice', description: 'Anel planetário turquesa e rubi' },
+    { id: 'helium_pearl', name: 'Pérola de Hélio', description: 'Brilho iridescente rosa e azul-claro' },
+    { id: 'rose_dwarf', name: 'Nebulosa Rosada', description: 'Lóbulos magenta-pêssego e núcleo vivo' },
+    { id: 'emerald_shell', name: 'Esmeralda Pálida', description: 'Concha dupla verde-água brilhante' },
+    { id: 'accreting_wd', name: 'Acreção Nova', description: 'Disco azul-dourado alimentando o núcleo' },
+    { id: 'frost_ember', name: 'Gelo Cinzento', description: 'Anã antiga prateada com cristais finos' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
   neutron_star: [
     { id: 'magnetar', name: 'Magnetar', description: 'Arcos dipolares elétricos e jatos polares' },
     { id: 'millisecond_pulsar', name: 'Milissegundo', description: 'Cones violeta e arcos de plasma' },
     { id: 'kilonova', name: 'Quilonova', description: 'Envelope dourado e coroa índigo' },
+    { id: 'crab_nebula', name: 'Caranguejo', description: 'Anéis concêntricos de vento pulsar' },
+    { id: 'gamma_burst', name: 'Explosão Gama', description: 'Jatos carmesim-branco e halo intenso' },
+    { id: 'emerald_x', name: 'Raios-X Esmeralda', description: 'Disco compacto verde-ciano luminoso' },
+    { id: 'golden_dipole', name: 'Dipolo Dourado', description: 'Arcos âmbar e feixes simétricos' },
+    { id: 'binary_pulsar', name: 'Pulsar Binário', description: 'Núcleo duplo emitindo ondas espirais' },
+    { id: 'obsidian_star', name: 'Núcleo Estranho', description: 'Crosta escura com fissuras ciano' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
   black_hole: [
     { id: 'gargantua', name: 'Gargântua', description: 'Disco dourado com lente gravitacional' },
     { id: 'quasar', name: 'Quasar', description: 'Disco azul-violeta com jatos relativísticos' },
     { id: 'sagittarius', name: 'Sagitário A*', description: 'Anel de plasma dourado assimétrico' },
+    { id: 'ton_618', name: 'TON 618', description: 'Disco branco-ouro e anel duplo violeta' },
+    { id: 'void_eclipse', name: 'Eclipse Sombrio', description: 'Horizonte silencioso com halo ciano' },
+    { id: 'cygnus_x1', name: 'Cygnus X-1', description: 'Acreção espiral esmeralda-azul' },
+    { id: 'm87', name: 'M87*', description: 'Anel rubi-laranja com jato unilateral' },
+    { id: 'hawking_halo', name: 'Halo de Hawking', description: 'Anéis espectrais azul-rosa tracejados' },
+    { id: 'binary_bh', name: 'Binário', description: 'Dupla sombra ligada por braços de maré' },
     { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
 };
@@ -250,6 +373,31 @@ export function resolveNodeSkinId(
     return globalCandidate;
   }
   return DEFAULT_NODE_SKINS[nodeType];
+}
+
+/**
+ * Escolhe aleatoriamente uma skin artística válida para um tipo de astro,
+ * evitando repetir a skin atual quando há múltiplas opções disponíveis.
+ */
+export function pickRandomSkinForType(
+  nodeType: NodeType,
+  currentSkinId: string | undefined,
+  customSkinIds: string[] = [],
+  random: () => number = Math.random
+): string {
+  const builtInPool = NODE_SKIN_CATALOG[nodeType]
+    .map((item) => item.id)
+    .filter((id) => id !== 'classic');
+  const pool = [...builtInPool, ...customSkinIds];
+  if (pool.length === 0) return DEFAULT_NODE_SKINS[nodeType];
+  if (pool.length === 1) return pool[0];
+
+  const candidates =
+    currentSkinId && pool.includes(currentSkinId)
+      ? pool.filter((id) => id !== currentSkinId)
+      : pool;
+  const idx = Math.floor(Math.max(0, Math.min(0.999999, random())) * candidates.length);
+  return candidates[idx];
 }
 
 export function sanitizeScoreFont(raw: unknown): ScoreFontId {
@@ -552,7 +700,14 @@ export function drawNodeSkinOverlay(ctx: CanvasRenderingContext2D, opts: DrawNod
     return;
   }
 
+  if (nodeType === 'planet' && drawExtraPlanetOverlay(ctx, x, y, r, skinId)) {
+    return;
+  }
+
   if (nodeType === 'star') {
+    if (drawExtraStarOverlay(ctx, x, y, r, skinId, masteryColor, SKIN_HELPERS)) {
+      return;
+    }
     if (skinId === 'classic') {
       traceStar(ctx, x, y, 4, r * 0.48, r * 0.19);
       ctx.fillStyle = rgba(masteryColor, 0.85);
@@ -629,16 +784,19 @@ export function drawNodeSkinOverlay(ctx: CanvasRenderingContext2D, opts: DrawNod
   }
 
   if (nodeType === 'white_dwarf' && skinId !== 'classic') {
+    if (drawExtraWhiteDwarfOverlay(ctx, x, y, r, skinId, SKIN_HELPERS)) return;
     drawWhiteDwarfOverlay(ctx, x, y, r, skinId as WhiteDwarfSkinId);
     return;
   }
 
   if (nodeType === 'neutron_star' && skinId !== 'classic') {
+    if (drawExtraNeutronStarOverlay(ctx, x, y, r, skinId)) return;
     drawNeutronStarOverlay(ctx, x, y, r, skinId as NeutronStarSkinId);
     return;
   }
 
   if (nodeType === 'black_hole' && skinId !== 'classic') {
+    if (drawExtraBlackHoleOverlay(ctx, x, y, r, skinId)) return;
     drawBlackHoleOverlay(ctx, x, y, r, skinId as BlackHoleSkinId);
   }
 }
@@ -689,6 +847,7 @@ function drawSystemSkin(
   bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraSystemSkin(ctx, x, y, r, skin, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `sys-${skin}`);
 
   if (skin === 'solar_flare') {
@@ -946,6 +1105,7 @@ function drawPlanetSkin(
   bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraPlanetSkin(ctx, x, y, r, skin, masteryColor, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `planet-${skin}`);
 
   if (skin === 'ringed_gas') {
@@ -1222,6 +1382,7 @@ function drawMoonSkin(
   bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraMoonSkin(ctx, x, y, r, skin, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `moon-${skin}`);
 
   ctx.save();
@@ -1419,6 +1580,7 @@ function drawWhiteDwarfSkin(
   bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraWhiteDwarfSkin(ctx, x, y, r, skin, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `wd-${skin}`);
 
   if (skin === 'cool_amber') {
@@ -1618,6 +1780,7 @@ function drawNeutronStarSkin(
   bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraNeutronStarSkin(ctx, x, y, r, skin, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `ns-${skin}`);
 
   if (skin === 'kilonova') {
@@ -1828,9 +1991,10 @@ function drawBlackHoleSkin(
   y: number,
   r: number,
   skin: BlackHoleSkinId,
-  _bgColor: string,
+  bgColor: string,
   seed?: string | number
 ) {
+  if (drawExtraBlackHoleSkin(ctx, x, y, r, skin, bgColor, seed, SKIN_HELPERS)) return;
   const rand = makePrng(seed ?? `bh-${skin}`);
   const isQuasar = skin === 'quasar';
   const isSgr = skin === 'sagittarius';
@@ -2106,3 +2270,13 @@ export function drawScoreText(
   }
   ctx.restore();
 }
+
+const SKIN_HELPERS: SkinHelpers = {
+  rgba,
+  makePrng,
+  traceStar,
+  drawAtmosphereRim,
+  drawCinematicTerminator,
+  drawSolarGranulation,
+  drawMoonCrater,
+};

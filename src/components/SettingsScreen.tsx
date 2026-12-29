@@ -7,6 +7,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  Shuffle,
   Sparkles,
   Trash2,
   Type,
@@ -45,10 +46,12 @@ import { SkinPreviewCanvas } from './SkinPreviewCanvas';
 interface SettingsScreenProps {
   appearance: AppearanceSettings;
   galaxies: Galaxy[];
+  nodeCount: number;
   onChangeAppearance: (patch: Partial<AppearanceSettings>) => void;
   onUploadBackground: (file: File) => void;
   onClearBackground: () => void;
   onResetAppearance: () => void;
+  onRandomizeAllNodeSkins: () => void;
   onUpdateGalaxyColor: (galaxyId: string, color: string) => void;
   onOpenUniverse: () => void;
 }
@@ -77,10 +80,12 @@ const PREVIEW_NODE_META: Record<NodeType, { score: number | null; color: string;
 export function SettingsScreen({
   appearance,
   galaxies,
+  nodeCount,
   onChangeAppearance,
   onUploadBackground,
   onClearBackground,
   onResetAppearance,
+  onRandomizeAllNodeSkins,
   onUpdateGalaxyColor,
   onOpenUniverse,
 }: SettingsScreenProps) {
@@ -286,12 +291,12 @@ export function SettingsScreen({
           )}
 
           <div className="relative z-10 flex h-full w-full items-center justify-center">
-            <div className="relative h-[160px] w-full max-w-[620px]">
-              <svg viewBox="0 0 620 160" className="absolute inset-0 h-full w-full" aria-hidden="true">
+            <div className="relative h-[172px] w-full max-w-[780px]">
+              <svg viewBox="0 0 780 172" className="absolute inset-0 h-full w-full" aria-hidden="true">
                 {appearance.showOrbits && (
                   <circle
-                    cx="240"
-                    cy="76"
+                    cx="278"
+                    cy="78"
                     r="66"
                     fill="none"
                     stroke="#94A3B8"
@@ -300,28 +305,38 @@ export function SettingsScreen({
                   />
                 )}
                 <line
-                  x1="98"
-                  y1="82"
-                  x2="240"
-                  y2="76"
+                  x1="110"
+                  y1="78"
+                  x2="278"
+                  y2="78"
+                  stroke="#F59E0B"
+                  strokeOpacity={0.62 * appearance.connectionOpacity}
+                  strokeWidth="1.8"
+                  strokeDasharray="5 4"
+                />
+                <line
+                  x1="278"
+                  y1="78"
+                  x2="434"
+                  y2="72"
                   stroke={palette.accent}
                   strokeOpacity={0.75 * appearance.connectionOpacity}
                   strokeWidth="1.8"
                 />
                 <line
-                  x1="240"
-                  y1="76"
-                  x2="386"
-                  y2="72"
+                  x1="434"
+                  y1="72"
+                  x2="568"
+                  y2="82"
                   stroke={palette.accent}
                   strokeOpacity={0.72 * appearance.connectionOpacity}
                   strokeWidth="1.6"
                 />
                 <line
-                  x1="386"
-                  y1="72"
-                  x2="522"
-                  y2="66"
+                  x1="568"
+                  y1="82"
+                  x2="682"
+                  y2="70"
                   stroke={palette.accent}
                   strokeOpacity={0.58 * appearance.connectionOpacity}
                   strokeWidth="1.4"
@@ -329,32 +344,38 @@ export function SettingsScreen({
                 />
               </svg>
 
-              {/* Lua */}
-              <div className="absolute top-[48px] left-[98px] flex -translate-x-1/2 flex-col items-center">
+              {/* Buraco Negro */}
+              <div
+                className="absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ top: '24px', left: '14.1%' }}
+              >
                 <SkinPreviewCanvas
-                  nodeType="moon"
-                  skinId={appearance.nodeSkins.moon}
-                  size={68}
-                  radius={18}
-                  score={56}
+                  nodeType="black_hole"
+                  skinId={appearance.nodeSkins.black_hole}
+                  size={108}
+                  radius={23}
+                  score={92}
                   scoreFontId={appearance.scoreFont}
                   masteryColor="#F59E0B"
                   panelColor={palette.panel}
                   bgColor={palette.bg}
                   fontLoadedTick={fontLoadedTick}
                 />
-                <span className="-mt-1 text-[11px] font-medium text-[#CBD5E1]">
-                  {tr('Lua', 'Moon')}
+                <span className="-mt-1.5 whitespace-nowrap text-[11px] font-semibold text-[#E6EDF7]">
+                  {tr('Buraco negro', 'Black hole')}
                 </span>
               </div>
 
               {/* Sistema Solar */}
-              <div className="absolute top-[28px] left-[240px] flex -translate-x-1/2 flex-col items-center">
+              <div
+                className="absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ top: '30px', left: '35.6%' }}
+              >
                 <SkinPreviewCanvas
                   nodeType="system"
                   skinId={appearance.nodeSkins.system}
                   size={96}
-                  radius={26}
+                  radius={24}
                   score={84}
                   scoreFontId={appearance.scoreFont}
                   masteryColor="#22C55E"
@@ -362,13 +383,16 @@ export function SettingsScreen({
                   bgColor={palette.bg}
                   fontLoadedTick={fontLoadedTick}
                 />
-                <span className="-mt-1.5 text-[11px] font-semibold text-[#E6EDF7]">
+                <span className="-mt-1 whitespace-nowrap text-[11px] font-semibold text-[#E6EDF7]">
                   {tr('Sistema solar', 'Solar system')}
                 </span>
               </div>
 
               {/* Planeta */}
-              <div className="absolute top-[32px] left-[386px] flex -translate-x-1/2 flex-col items-center">
+              <div
+                className="absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ top: '32px', left: '55.6%' }}
+              >
                 <SkinPreviewCanvas
                   nodeType="planet"
                   skinId={appearance.nodeSkins.planet}
@@ -381,17 +405,42 @@ export function SettingsScreen({
                   bgColor={palette.bg}
                   fontLoadedTick={fontLoadedTick}
                 />
-                <span className="-mt-1 text-[11px] font-medium text-[#CBD5E1]">
+                <span className="-mt-1 whitespace-nowrap text-[11px] font-medium text-[#CBD5E1]">
                   {tr('Planeta', 'Planet')}
                 </span>
               </div>
 
+              {/* Lua */}
+              <div
+                className="absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ top: '48px', left: '72.8%' }}
+              >
+                <SkinPreviewCanvas
+                  nodeType="moon"
+                  skinId={appearance.nodeSkins.moon}
+                  size={68}
+                  radius={16}
+                  score={56}
+                  scoreFontId={appearance.scoreFont}
+                  masteryColor="#F59E0B"
+                  panelColor={palette.panel}
+                  bgColor={palette.bg}
+                  fontLoadedTick={fontLoadedTick}
+                />
+                <span className="-mt-0.5 whitespace-nowrap text-[11px] font-medium text-[#CBD5E1]">
+                  {tr('Lua', 'Moon')}
+                </span>
+              </div>
+
               {/* Estrela */}
-              <div className="absolute top-[36px] left-[522px] flex -translate-x-1/2 flex-col items-center">
+              <div
+                className="absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ top: '38px', left: '87.4%' }}
+              >
                 <SkinPreviewCanvas
                   nodeType="star"
                   skinId={appearance.nodeSkins.star}
-                  size={60}
+                  size={64}
                   radius={16}
                   score={null}
                   scoreFontId={appearance.scoreFont}
@@ -400,7 +449,7 @@ export function SettingsScreen({
                   bgColor={palette.bg}
                   fontLoadedTick={fontLoadedTick}
                 />
-                <span className="mt-1 text-[11px] font-medium text-[#CBD5E1]">
+                <span className="mt-0.5 whitespace-nowrap text-[11px] font-medium text-[#CBD5E1]">
                   {tr('Estrela', 'Star')}
                 </span>
               </div>
@@ -410,18 +459,39 @@ export function SettingsScreen({
 
         {/* Skins dos astros */}
         <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">
-          <div className="flex items-center gap-2">
-            <Orbit className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-[#E6EDF7]">
-              {tr('Skins dos astros', 'Node skins')}
-            </h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Orbit className="h-4 w-4 text-[var(--nexus-accent)]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#E6EDF7]">
+                  {tr('Skins dos astros', 'Node skins')}
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-[#94A3B8]">
+                {tr(
+                  'Escolha um estilo visual para cada tipo de círculo no universo. O aro de domínio continua indicando seu progresso em qualquer skin.',
+                  'Choose a visual style for each node type in the universe. The mastery ring continues to show your progress on every skin.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={nodeCount === 0}
+              onClick={onRandomizeAllNodeSkins}
+              title={
+                nodeCount === 0
+                  ? tr('Crie astros no universo para sortear skins', 'Create nodes in the universe to randomize skins')
+                  : tr(
+                      'Muda apenas o modelo visual de cada astro, mantendo posições, notas e conexões intactas',
+                      'Changes only each node visual model, keeping positions, notes, and connections intact'
+                    )
+              }
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-3 py-1.5 text-xs font-medium text-[#E6EDF7] transition-colors hover:border-[var(--nexus-accent)]/60 hover:bg-[var(--nexus-elevated)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Shuffle className="h-3.5 w-3.5 text-[var(--nexus-accent)]" aria-hidden="true" />
+              {tr('Sortear skins no universo', 'Randomize node skins')}
+            </button>
           </div>
-          <p className="mt-1 text-xs text-[#94A3B8]">
-            {tr(
-              'Escolha um estilo visual para cada tipo de círculo no universo. O aro de domínio continua indicando seu progresso em qualquer skin.',
-              'Choose a visual style for each node type in the universe. The mastery ring continues to show your progress on every skin.'
-            )}
-          </p>
 
           <div className="mt-5 divide-y divide-[var(--nexus-border)]">
             {(
