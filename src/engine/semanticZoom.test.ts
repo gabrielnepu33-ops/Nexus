@@ -81,8 +81,15 @@ test('getActiveZoomLayer e getRecommendedFocusZoom acompanham a hierarquia espac
   assert.equal(getActiveZoomLayer(1.12), 'moon');
 
   assert.ok(getRecommendedFocusZoom('moon', true) > NODE_ZOOM_BANDS.moon.fadeInEnd);
+  assert.ok(getRecommendedFocusZoom('white_dwarf', true) > NODE_ZOOM_BANDS.white_dwarf.fadeInEnd);
   assert.ok(getRecommendedFocusZoom('star', true) > NODE_ZOOM_BANDS.star.fadeInEnd);
+  assert.ok(getRecommendedFocusZoom('neutron_star', true) > NODE_ZOOM_BANDS.neutron_star.fadeInEnd);
   assert.ok(getRecommendedFocusZoom('planet', true) > NODE_ZOOM_BANDS.planet.fadeInEnd);
+  assert.equal(getNodeZoomVisibility('black_hole', 0.22, true).visible, true);
+  assert.equal(getNodeZoomVisibility('neutron_star', 0.36, true).visible, false);
+  assert.equal(getNodeZoomVisibility('neutron_star', 0.56, true).opacity, 1);
+  assert.equal(getNodeZoomVisibility('white_dwarf', 0.56, true).visible, false);
+  assert.equal(getNodeZoomVisibility('white_dwarf', 0.78, true).opacity, 1);
 });
 
 test('computeHiddenDirectChildCounts conta apenas filhos diretos ocultos na mesma galáxia', () => {

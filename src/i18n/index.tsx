@@ -182,13 +182,13 @@ export const BUILTIN_BG_EN: Record<string, string> = {
 };
 
 export const NODE_TYPE_SKIN_LABELS_EN: Record<NodeType, { title: string; subtitle: string }> = {
+  black_hole: { title: 'Black holes', subtitle: 'Gravitational core uniting major areas' },
   system: { title: 'Solar systems', subtitle: 'Central star of each main subject' },
   planet: { title: 'Planets', subtitle: 'Specific topics inside a system' },
-  moon: { title: 'Moons', subtitle: 'Subtopics and detailed concepts' },
+  neutron_star: { title: 'Neutron stars', subtitle: 'Dense, technical, or high-complexity topics' },
   star: { title: 'Stars', subtitle: 'Connection and reference concepts' },
-  white_dwarf: { title: 'White dwarfs', subtitle: 'Compact placeholder for future knowledge' },
-  neutron_star: { title: 'Neutron stars', subtitle: 'Dense placeholder for future knowledge' },
-  black_hole: { title: 'Black holes', subtitle: 'Core placeholder for future knowledge' },
+  white_dwarf: { title: 'White dwarfs', subtitle: 'Consolidated concepts, summaries, and compact fundamentals' },
+  moon: { title: 'Moons', subtitle: 'Subtopics and detailed concepts' },
 };
 
 export const SKIN_OPTION_EN: Record<string, { name: string; description: string }> = {

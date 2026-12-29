@@ -168,13 +168,13 @@ export const SCORE_FONT_OPTIONS: ScoreFontOption[] = [
 ];
 
 export const NODE_TYPE_SKIN_LABELS: Record<NodeType, { title: string; subtitle: string }> = {
+  black_hole: { title: 'Buracos negros', subtitle: 'Núcleo gravitacional que concentra grandes áreas' },
   system: { title: 'Sistemas solares', subtitle: 'Estrela central de cada assunto principal' },
   planet: { title: 'Planetas', subtitle: 'Tópicos específicos dentro de um sistema' },
-  moon: { title: 'Luas', subtitle: 'Subtópicos e conceitos detalhados' },
+  neutron_star: { title: 'Estrelas de nêutrons', subtitle: 'Tópicos densos, técnicos ou de alta complexidade' },
   star: { title: 'Estrelas', subtitle: 'Conceitos de conexão e referência' },
-  white_dwarf: { title: 'Anãs brancas', subtitle: 'Espaço reservado compacto para futuros conhecimentos' },
-  neutron_star: { title: 'Estrelas de nêutrons', subtitle: 'Espaço reservado denso para futuros conhecimentos' },
-  black_hole: { title: 'Buracos negros', subtitle: 'Espaço reservado central para futuros conhecimentos' },
+  white_dwarf: { title: 'Anãs brancas', subtitle: 'Conceitos consolidados, resumos e fundamentos compactos' },
+  moon: { title: 'Luas', subtitle: 'Subtópicos e conceitos detalhados' },
 };
 
 const VALID_SYSTEM = new Set<string>(NODE_SKIN_CATALOG.system.map((s) => s.id));

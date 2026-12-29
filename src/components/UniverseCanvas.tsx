@@ -876,7 +876,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         if (canvasDetails.showBadges && m?.attentionAlert && status !== 'critical') {
           const badgeRadius = Math.max(
             6.5,
-            (node.nodeType === 'system' ? 7.2 : 5.6) / Math.max(cam.zoom, 0.22)
+            (isLargeBody ? 7.2 : 5.6) / Math.max(cam.zoom, 0.22)
           );
           const ax = node.positionX + baseR * 0.76;
           const ay = node.positionY - baseR * 0.76;
@@ -896,7 +896,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         if (canvasDetails.showBadges && hiddenCount > 0 && vis.opacity > 0.35) {
           const badgeRadius = Math.max(
             7,
-            (node.nodeType === 'system' ? 7.8 : 6.2) / Math.max(cam.zoom, 0.22)
+            (isLargeBody ? 7.8 : 6.2) / Math.max(cam.zoom, 0.22)
           );
           const bx = node.positionX + baseR * 0.76;
           const by = node.positionY + baseR * 0.76;

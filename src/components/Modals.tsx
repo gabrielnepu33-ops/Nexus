@@ -302,13 +302,13 @@ export function CreateNodeModal({
                 onChange={(e) => setNodeType(e.target.value as NodeType)}
                 className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-3 py-2 text-sm text-[#E6EDF7]"
               >
+                <option value="black_hole">{tr('Buraco negro (pilar / macroárea)', 'Black hole (pillar / macro area)')}</option>
                 <option value="system">{tr('Sistema solar (assunto central)', 'Solar system (core subject)')}</option>
                 <option value="planet">{tr('Planeta (tópico específico)', 'Planet (specific topic)')}</option>
-                <option value="moon">{tr('Lua (subtópico ou conceito)', 'Moon (subtopic or concept)')}</option>
+                <option value="neutron_star">{tr('Estrela de nêutrons (tópico denso / avançado)', 'Neutron star (dense / advanced topic)')}</option>
                 <option value="star">{tr('Estrela (conceito transversal)', 'Star (cross-cutting concept)')}</option>
-                <option value="white_dwarf">{tr('Anã branca (futuro / compacto)', 'White dwarf (future / compact)')}</option>
-                <option value="neutron_star">{tr('Estrela de nêutrons (futuro / denso)', 'Neutron star (future / dense)')}</option>
-                <option value="black_hole">{tr('Buraco negro (futuro / singularidade)', 'Black hole (future / singularity)')}</option>
+                <option value="white_dwarf">{tr('Anã branca (síntese / conceito-chave)', 'White dwarf (synthesis / key concept)')}</option>
+                <option value="moon">{tr('Lua (subtópico ou conceito)', 'Moon (subtopic or concept)')}</option>
               </select>
             </div>
           </div>

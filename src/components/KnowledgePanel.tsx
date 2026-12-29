@@ -121,13 +121,13 @@ interface KnowledgePanelProps {
 }
 
 const NODE_TYPE_KEYS: NodeType[] = [
+  'black_hole',
   'system',
   'planet',
-  'moon',
+  'neutron_star',
   'star',
   'white_dwarf',
-  'neutron_star',
-  'black_hole',
+  'moon',
 ];
 const QUESTION_TYPE_KEYS: QuestionType[] = ['open', 'multiple_choice', 'true_false', 'fill_blank'];
 const CONNECTION_TYPE_KEYS: ConnectionType[] = ['related', 'prerequisite', 'application', 'contrast'];

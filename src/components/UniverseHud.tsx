@@ -70,8 +70,8 @@ const CINEMATIC_FILTER_OPTIONS: Array<{
     key: 'hideNodeNames',
     labelPt: 'Nomes dos astros',
     labelEn: 'Astro names',
-    descPt: 'Ocultar títulos de sistemas, planetas, estrelas e luas',
-    descEn: 'Hide titles of systems, planets, stars, and moons',
+    descPt: 'Ocultar títulos dos astros no universo',
+    descEn: 'Hide astro titles in the universe',
   },
   {
     key: 'hidePercentages',
@@ -118,25 +118,25 @@ const CINEMATIC_FILTER_OPTIONS: Array<{
 ];
 
 const ZOOM_LAYER_EN: Record<string, { label: string; shortLabel: string; description: string }> = {
-  galaxy: {
-    label: 'Galaxies',
-    shortLabel: 'Gal.',
-    description: 'Macro view showing only galaxies',
-  },
   system: {
     label: 'Systems',
     shortLabel: 'Sys.',
-    description: 'Main systems and galaxies',
+    description: 'Black holes and main solar systems',
   },
   planet: {
     label: 'Planets',
     shortLabel: 'Pln.',
-    description: 'Systems, planets, and stars',
+    description: 'Pillars, systems, planets, and neutron stars',
   },
-  detail: {
-    label: 'Detail',
+  star: {
+    label: 'Stars',
+    shortLabel: 'Str.',
+    description: 'Includes cross-cutting stars and white dwarfs',
+  },
+  moon: {
+    label: 'All',
     shortLabel: 'All',
-    description: 'Full detail including moons and subtopics',
+    description: 'All astros, including moons and subtopics',
   },
 };
 

@@ -426,13 +426,13 @@ export function SettingsScreen({
           <div className="mt-5 divide-y divide-[var(--nexus-border)]">
             {(
               [
+                'black_hole',
                 'system',
                 'planet',
-                'moon',
+                'neutron_star',
                 'star',
                 'white_dwarf',
-                'neutron_star',
-                'black_hole',
+                'moon',
               ] as NodeType[]
             ).map((nodeType) => {
               const catalog = NODE_SKIN_CATALOG[nodeType];
@@ -523,21 +523,21 @@ export function SettingsScreen({
           </div>
           <p className="mt-1 text-xs text-[#94A3B8]">
             {tr(
-              'Adicione imagens próprias para formar pacotes customizados de sistemas, planetas, luas e estrelas. O sistema exibe uma pré-visualização da área efetiva de recorte circular.',
-              'Upload your own images to build custom packs for solar systems, planets, moons, and stars. A preview of the effective circular crop area is shown before saving.'
+              'Adicione imagens próprias para formar pacotes customizados para qualquer tipo de astro. O sistema exibe uma pré-visualização da área efetiva de recorte circular.',
+              'Upload your own images to build custom packs for any astro type. A preview of the effective circular crop area is shown before saving.'
             )}
           </p>
 
           <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
             {(
               [
+                'black_hole',
                 'system',
                 'planet',
-                'moon',
+                'neutron_star',
                 'star',
                 'white_dwarf',
-                'neutron_star',
-                'black_hole',
+                'moon',
               ] as NodeType[]
             ).map((nodeType) => {
               const packName =

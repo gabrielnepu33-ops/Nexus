@@ -34,7 +34,7 @@ test('resolveNodeSkinId prioriza skin individual válida e cai no padrão global
   assert.equal(resolveNodeSkinId('planet', undefined, globalSkins), 'ice_world');
   // Override incompatível com o tipo espacial (ex.: astro mudou de planeta para lua) cai no padrão global do novo tipo
   assert.equal(resolveNodeSkinId('moon', 'ringed_gas', globalSkins), DEFAULT_NODE_SKINS.moon);
-  // Novos astros placeholder resolvem seus padrões corretamente
+  // Astros avançados e compactos resolvem seus padrões corretamente
   assert.equal(resolveNodeSkinId('white_dwarf', undefined, globalSkins), 'sirius_b');
   assert.equal(resolveNodeSkinId('neutron_star', 'kilonova', globalSkins), 'kilonova');
   assert.equal(resolveNodeSkinId('black_hole', 'ringed_gas', globalSkins), 'gargantua');

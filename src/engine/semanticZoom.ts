@@ -32,11 +32,12 @@ export const PLANET_COMPENSATION_START_ZOOM = 0.78;
 
 /**
  * Faixas de aparição progressiva ordenadas do maior corpo para o menor:
- * Sistema solar (r=34) -> Planeta (r=24) -> Estrela (r=20) -> Lua (r=16)
+ * Buraco negro (r=36) / Sistema solar (r=34) -> Planeta (r=24) / Estrela de nêutrons (r=22)
+ * -> Estrela (r=20) / Anã branca (r=18) -> Lua (r=16)
  */
 export const NODE_ZOOM_BANDS: Record<NodeType, ZoomBand> = {
-  system: { fadeInStart: 0, fadeInEnd: 0 },
   black_hole: { fadeInStart: 0, fadeInEnd: 0 },
+  system: { fadeInStart: 0, fadeInEnd: 0 },
   planet: { fadeInStart: 0.42, fadeInEnd: 0.52 },
   neutron_star: { fadeInStart: 0.42, fadeInEnd: 0.52 },
   star: { fadeInStart: 0.62, fadeInEnd: 0.76 },
@@ -53,28 +54,28 @@ export const ZOOM_LAYER_PRESETS: ZoomLayerPreset[] = [
     label: 'Sistemas',
     shortLabel: 'Sist.',
     targetZoom: 0.36,
-    description: 'Apenas sistemas solares principais',
+    description: 'Buracos negros e sistemas solares principais',
   },
   {
     id: 'planet',
     label: 'Planetas',
     shortLabel: 'Plan.',
     targetZoom: 0.56,
-    description: 'Sistemas solares e planetas',
+    description: 'Pilares, sistemas, planetas e estrelas de nêutrons',
   },
   {
     id: 'star',
     label: 'Estrelas',
     shortLabel: 'Estr.',
     targetZoom: 0.78,
-    description: 'Sistemas, planetas e estrelas',
+    description: 'Inclui estrelas transversais e anãs brancas',
   },
   {
     id: 'moon',
     label: 'Tudo',
     shortLabel: 'Tudo',
     targetZoom: 1.12,
-    description: 'Todos os astros, incluindo luas',
+    description: 'Todos os astros, incluindo luas e subtópicos',
   },
 ];
 
