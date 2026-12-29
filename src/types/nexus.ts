@@ -1,4 +1,11 @@
-export type NodeType = 'system' | 'planet' | 'moon' | 'star';
+export type NodeType =
+  | 'system'
+  | 'planet'
+  | 'moon'
+  | 'star'
+  | 'white_dwarf'
+  | 'neutron_star'
+  | 'black_hole';
 
 export type ConnectionType = 'related' | 'prerequisite' | 'application' | 'contrast';
 
@@ -13,7 +20,7 @@ export type ReviewRating = 1 | 2 | 3 | 4;
 
 export type MasteryStatus = 'unstudied' | 'learning' | 'critical' | 'unstable' | 'mastered';
 
-export type ActiveScreen = 'universe' | 'review' | 'calendar' | 'diagnostics' | 'settings';
+export type ActiveScreen = 'universe' | 'review' | 'calendar' | 'diagnostics' | 'library' | 'settings';
 
 export type PanelTab = 'overview' | 'notes' | 'questions' | 'stats';
 
@@ -73,6 +80,7 @@ export interface NoteEntry {
   content: string;
   links: NoteLink[];
   attachments: NoteAttachment[];
+  libraryRefs?: string[]; // IDs de arquivos da Biblioteca ou de outros astros referenciados aqui
   updatedAt: string;
 }
 
@@ -163,5 +171,6 @@ export interface UniverseData {
   questions: Question[];
   reviewHistory: ReviewHistoryItem[];
   learningStates: Record<string, LearningState>;
+  libraryFiles?: NoteAttachment[]; // Arquivos avulsos ou promovidos à Biblioteca (Blobs no IndexedDB)
   camera?: CameraState;
 }

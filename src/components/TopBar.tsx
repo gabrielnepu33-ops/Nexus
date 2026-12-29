@@ -22,6 +22,7 @@ export function TopBar({ activeScreen, dueCount, onNavigate, onCreateNode }: Top
     },
     { id: 'calendar', label: tr('Calendário', 'Calendar') },
     { id: 'diagnostics', label: tr('Diagnóstico', 'Diagnostics') },
+    { id: 'library', label: tr('Biblioteca', 'Library') },
   ];
 
   const isSettings = activeScreen === 'settings';

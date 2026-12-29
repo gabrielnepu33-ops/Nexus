@@ -27,6 +27,7 @@ import {
 import { formatBytes, type StorageHealthInfo } from '../engine/dbUtils';
 import type { DesktopInfo, DesktopSyncStatus } from '../engine/desktopBridge';
 import { getMasteryLabel, useI18n } from '../i18n';
+import { GoogleDriveSyncCard, type GoogleDriveSyncProps } from './GoogleDriveSyncCard';
 
 interface DiagnosticsScreenProps {
   galaxies: Galaxy[];
@@ -41,6 +42,7 @@ interface DiagnosticsScreenProps {
   desktopInfo?: DesktopInfo | null;
   syncStatus?: DesktopSyncStatus | null;
   syncBusy?: boolean;
+  googleDrive?: GoogleDriveSyncProps;
   onLocateNode: (nodeId: string) => void;
   onStartReviewNode: (nodeId: string) => void;
   onStartReviewAll: () => void;
@@ -74,6 +76,7 @@ export function DiagnosticsScreen({
   desktopInfo,
   syncStatus,
   syncBusy = false,
+  googleDrive,
   onLocateNode,
   onStartReviewNode,
   onStartReviewAll,
@@ -561,6 +564,9 @@ export function DiagnosticsScreen({
             </div>
           ))}
         </section>
+
+        {/* Sincronização na nuvem (Google Drive) */}
+        {googleDrive && <GoogleDriveSyncCard {...googleDrive} />}
 
         {/* Pasta sincronizada entre computadores (Syncthing / Dropbox / OneDrive / Google Drive) */}
         <section className="rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-panel)] p-5">

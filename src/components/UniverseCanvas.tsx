@@ -807,12 +807,17 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         };
         drawNodeSkinBody(ctx, skinOpts);
 
+        const isLargeBody = node.nodeType === 'system' || node.nodeType === 'black_hole';
+        const isMediumBody = node.nodeType === 'planet' || node.nodeType === 'neutron_star';
+
         if (canvasDetails.showMasteryBorders) {
-          const ringR = isRealisticSkin ? baseR + (node.nodeType === 'system' ? 1.8 : 1.3) * zoomMult : baseR;
+          const ringR = isRealisticSkin
+            ? baseR + (node.nodeType === 'black_hole' ? 2.4 : isLargeBody ? 1.8 : 1.3) * zoomMult
+            : baseR;
 
           // Trilha fina de telemetria orbital ao redor do limbo
           ctx.strokeStyle = hexToRgba(color, isRealisticSkin ? 0.3 : 0.65);
-          ctx.lineWidth = (node.nodeType === 'system' ? 1.4 : 1.1) * zoomMult;
+          ctx.lineWidth = (isLargeBody ? 1.4 : 1.1) * zoomMult;
           ctx.beginPath();
           ctx.arc(node.positionX, node.positionY, ringR, 0, Math.PI * 2);
           ctx.stroke();
@@ -821,7 +826,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           if (score !== null && score > 0) {
             const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
             ctx.strokeStyle = color;
-            ctx.lineWidth = (node.nodeType === 'system' ? 2.8 : 2.2) * zoomMult;
+            ctx.lineWidth = (isLargeBody ? 2.8 : 2.2) * zoomMult;
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.arc(node.positionX, node.positionY, ringR, -Math.PI / 2, endAngle);
@@ -830,7 +835,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           }
         }
 
-        // Camada frontal opcional da skin (ex.: anéis na frente do planeta ou raios de estrela)
+        // Camada frontal opcional da skin (ex.: anéis na frente do planeta, raios ou disco frontal do buraco negro)
         drawNodeSkinOverlay(ctx, skinOpts);
 
         // Porcentagem com a fonte escolhida e contorno suave para contraste sobre qualquer skin
@@ -838,16 +843,16 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           canvasDetails.showPercentages &&
           node.nodeType !== 'star' &&
           score !== null &&
-          (node.nodeType === 'system' ||
-            (node.nodeType === 'planet' && cam.zoom >= 0.44) ||
+          (isLargeBody ||
+            (isMediumBody && cam.zoom >= 0.44) ||
+            (node.nodeType === 'white_dwarf' && cam.zoom >= 0.62) ||
             (node.nodeType === 'moon' && cam.zoom >= 0.82))
         ) {
-          const scoreFontSize =
-            node.nodeType === 'system'
-              ? Math.min(baseR * 0.48, Math.max(12.5, 13.5 / Math.max(cam.zoom, 0.22)))
-              : node.nodeType === 'planet'
-                ? Math.min(baseR * 0.46, Math.max(10.5, 10.2 / Math.max(cam.zoom, 0.35)))
-                : 10;
+          const scoreFontSize = isLargeBody
+            ? Math.min(baseR * 0.48, Math.max(12.5, 13.5 / Math.max(cam.zoom, 0.22)))
+            : isMediumBody
+              ? Math.min(baseR * 0.46, Math.max(10.5, 10.2 / Math.max(cam.zoom, 0.35)))
+              : 10;
           const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
           drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, scoreFontSize, fontOption, baseR * 1.68);
         } else if (
@@ -859,7 +864,7 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
         ) {
           const fontOption = getScoreFontOption(appearance.scoreFont ?? DEFAULT_APPEARANCE.scoreFont);
           drawScoreText(ctx, `${score}%`, node.positionX, node.positionY, 9.5 * zoomMult, fontOption, baseR * 1.68);
-        } else if (node.nodeType === 'system' && skinOpts.skinId === 'classic' && canvasDetails.showPercentages) {
+        } else if (isLargeBody && skinOpts.skinId === 'classic' && canvasDetails.showPercentages) {
           ctx.strokeStyle = hexToRgba(color, 0.35);
           ctx.lineWidth = Math.max(1, zoomMult);
           ctx.beginPath();
@@ -915,8 +920,8 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
           vis.opacity >= 0.22 &&
           (semanticZoom ||
             cam.zoom >= 0.62 ||
-            node.nodeType === 'system' ||
-            node.nodeType === 'planet' ||
+            isLargeBody ||
+            isMediumBody ||
             isSelected ||
             isHovered);
 
@@ -925,8 +930,8 @@ export function UniverseCanvas(props: UniverseCanvasProps) {
             0.75,
             Math.min(3.2, 1 / Math.pow(Math.max(cam.zoom, 0.22), 0.78))
           );
-          const fontSize = (node.nodeType === 'system' ? 13 : node.nodeType === 'planet' ? 11.5 : 10.5) * labelScale;
-          ctx.font = `${node.nodeType === 'system' ? '600' : '500'} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+          const fontSize = (isLargeBody ? 13 : isMediumBody ? 11.5 : 10.5) * labelScale;
+          ctx.font = `${isLargeBody ? '600' : '500'} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
           const ly = node.positionY + baseR + fontSize * 0.95 + Math.max(5, 4.5 / cam.zoom);
           const tw = ctx.measureText(node.name).width;
 

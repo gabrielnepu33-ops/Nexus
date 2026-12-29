@@ -57,6 +57,9 @@ export function getNodeTypeLabel(type: NodeType, language: AppLanguage): string 
       planet: 'Planet',
       moon: 'Moon',
       star: 'Star',
+      white_dwarf: 'White dwarf',
+      neutron_star: 'Neutron star',
+      black_hole: 'Black hole',
     };
     return map[type];
   }
@@ -65,6 +68,9 @@ export function getNodeTypeLabel(type: NodeType, language: AppLanguage): string 
     planet: 'Planeta',
     moon: 'Lua',
     star: 'Estrela',
+    white_dwarf: 'Anã branca',
+    neutron_star: 'Estrela de nêutrons',
+    black_hole: 'Buraco negro',
   };
   return map[type];
 }
@@ -180,6 +186,9 @@ export const NODE_TYPE_SKIN_LABELS_EN: Record<NodeType, { title: string; subtitl
   planet: { title: 'Planets', subtitle: 'Specific topics inside a system' },
   moon: { title: 'Moons', subtitle: 'Subtopics and detailed concepts' },
   star: { title: 'Stars', subtitle: 'Connection and reference concepts' },
+  white_dwarf: { title: 'White dwarfs', subtitle: 'Compact placeholder for future knowledge' },
+  neutron_star: { title: 'Neutron stars', subtitle: 'Dense placeholder for future knowledge' },
+  black_hole: { title: 'Black holes', subtitle: 'Core placeholder for future knowledge' },
 };
 
 export const SKIN_OPTION_EN: Record<string, { name: string; description: string }> = {
@@ -198,6 +207,15 @@ export const SKIN_OPTION_EN: Record<string, { name: string; description: string 
   radiant: { name: 'Radiant', description: 'Crossed rays and star glow' },
   supernova: { name: 'Supernova', description: 'Expanding shockwave ring' },
   diamond: { name: 'Crystal', description: 'Luminous geometric facets' },
+  sirius_b: { name: 'Sirius B', description: 'Intense pearl-white core and cyan nebula' },
+  crystallized: { name: 'Cosmic Diamond', description: 'Crystallized carbon-oxygen facets' },
+  cool_amber: { name: 'Cooling', description: 'Warm champagne degenerate glow' },
+  magnetar: { name: 'Magnetar', description: 'Electric dipole field arcs and polar jets' },
+  millisecond_pulsar: { name: 'Millisecond', description: 'Violet radiation cones and plasma arcs' },
+  kilonova: { name: 'Kilonova', description: 'Golden merger shell and indigo corona' },
+  gargantua: { name: 'Gargantua', description: 'Lensed golden accretion disk and photon ring' },
+  quasar: { name: 'Quasar', description: 'Blue-violet disk with relativistic jets' },
+  sagittarius: { name: 'Sagittarius A*', description: 'Asymmetric golden plasma ring' },
   classic: { name: 'Classic', description: 'Minimalist dark disc' },
 };
 

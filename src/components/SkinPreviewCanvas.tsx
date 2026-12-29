@@ -66,12 +66,15 @@ export function SkinPreviewCanvas({
     drawNodeSkinBody(ctx, opts);
 
     const isRealisticSkin = skinId !== 'classic';
-    const ringR = isRealisticSkin ? radius + (nodeType === 'system' ? 1.8 : 1.3) : radius;
+    const isLargeBody = nodeType === 'system' || nodeType === 'black_hole';
+    const ringR = isRealisticSkin
+      ? radius + (nodeType === 'black_hole' ? 2.4 : isLargeBody ? 1.8 : 1.3)
+      : radius;
 
     // Aro de domínio demonstrativo
     ctx.strokeStyle = masteryColor;
     ctx.globalAlpha = isRealisticSkin ? 0.34 : 0.55;
-    ctx.lineWidth = nodeType === 'system' ? 1.4 : 1.1;
+    ctx.lineWidth = isLargeBody ? 1.4 : 1.1;
     ctx.beginPath();
     ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
     ctx.stroke();
@@ -80,7 +83,7 @@ export function SkinPreviewCanvas({
     if (score !== null && score > 0) {
       const endAngle = -Math.PI / 2 + (Math.PI * 2 * Math.max(4, score)) / 100;
       ctx.strokeStyle = masteryColor;
-      ctx.lineWidth = nodeType === 'system' ? 2.6 : 2.1;
+      ctx.lineWidth = isLargeBody ? 2.6 : 2.1;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(cx, cy, ringR, -Math.PI / 2, endAngle);
@@ -91,7 +94,11 @@ export function SkinPreviewCanvas({
     drawNodeSkinOverlay(ctx, opts);
 
     if (nodeType !== 'star' && score !== null) {
-      const baseFont = nodeType === 'system' ? 11.5 : nodeType === 'planet' ? 10 : 9.5;
+      const baseFont = isLargeBody
+        ? 11.5
+        : nodeType === 'planet' || nodeType === 'neutron_star'
+          ? 10
+          : 9.5;
       drawScoreText(
         ctx,
         `${score}%`,

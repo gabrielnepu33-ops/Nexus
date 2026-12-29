@@ -69,6 +69,9 @@ const PREVIEW_NODE_META: Record<NodeType, { score: number | null; color: string;
   planet: { score: 72, color: '#38BDF8', radius: 18 },
   moon: { score: 56, color: '#F59E0B', radius: 15 },
   star: { score: null, color: '#A78BFA', radius: 14 },
+  white_dwarf: { score: null, color: '#7DD3FC', radius: 14 },
+  neutron_star: { score: null, color: '#22D3EE', radius: 13 },
+  black_hole: { score: null, color: '#F59E0B', radius: 15 },
 };
 
 export function SettingsScreen({
@@ -421,7 +424,17 @@ export function SettingsScreen({
           </p>
 
           <div className="mt-5 divide-y divide-[var(--nexus-border)]">
-            {(['system', 'planet', 'moon', 'star'] as NodeType[]).map((nodeType) => {
+            {(
+              [
+                'system',
+                'planet',
+                'moon',
+                'star',
+                'white_dwarf',
+                'neutron_star',
+                'black_hole',
+              ] as NodeType[]
+            ).map((nodeType) => {
               const catalog = NODE_SKIN_CATALOG[nodeType];
               const customImages = appearance.customImagePacks?.[nodeType] ?? [];
               const allOptions: Array<{ id: string; name: string; description: string; customImageUrl?: string | null }> = [
@@ -516,7 +529,17 @@ export function SettingsScreen({
           </p>
 
           <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {(['system', 'planet', 'moon', 'star'] as NodeType[]).map((nodeType) => {
+            {(
+              [
+                'system',
+                'planet',
+                'moon',
+                'star',
+                'white_dwarf',
+                'neutron_star',
+                'black_hole',
+              ] as NodeType[]
+            ).map((nodeType) => {
               const packName =
                 nodeType === 'system'
                   ? tr('Pacote Sistemas Solares', 'Solar Systems Pack')
@@ -524,7 +547,13 @@ export function SettingsScreen({
                     ? tr('Pacote Planetas', 'Planets Pack')
                     : nodeType === 'moon'
                       ? tr('Pacote Luas', 'Moons Pack')
-                      : tr('Pacote Estrelas', 'Stars Pack');
+                      : nodeType === 'star'
+                        ? tr('Pacote Estrelas', 'Stars Pack')
+                        : nodeType === 'white_dwarf'
+                          ? tr('Pacote Anãs Brancas', 'White Dwarfs Pack')
+                          : nodeType === 'neutron_star'
+                            ? tr('Pacote Estrelas de Nêutrons', 'Neutron Stars Pack')
+                            : tr('Pacote Buracos Negros', 'Black Holes Pack');
               const items = appearance.customImagePacks?.[nodeType] ?? [];
 
               return (
@@ -590,7 +619,16 @@ export function SettingsScreen({
                             onClick={() => {
                               const updatedList = items.filter((x) => x.id !== img.id);
                               const nextPacks = {
-                                ...(appearance.customImagePacks ?? { system: [], planet: [], moon: [], star: [], galaxy: [] }),
+                                ...(appearance.customImagePacks ?? {
+                                  system: [],
+                                  planet: [],
+                                  moon: [],
+                                  star: [],
+                                  white_dwarf: [],
+                                  neutron_star: [],
+                                  black_hole: [],
+                                  galaxy: [],
+                                }),
                                 [nodeType]: updatedList,
                               };
                               onChangeAppearance({ customImagePacks: nextPacks });
@@ -1236,7 +1274,16 @@ export function SettingsScreen({
                   };
                   const currentList = appearance.customImagePacks?.[croppingItem.nodeType] ?? [];
                   const nextPacks = {
-                    ...(appearance.customImagePacks ?? { system: [], planet: [], moon: [], star: [], galaxy: [] }),
+                    ...(appearance.customImagePacks ?? {
+                      system: [],
+                      planet: [],
+                      moon: [],
+                      star: [],
+                      white_dwarf: [],
+                      neutron_star: [],
+                      black_hole: [],
+                      galaxy: [],
+                    }),
                     [croppingItem.nodeType]: [...currentList, newImg],
                   };
                   onChangeAppearance({

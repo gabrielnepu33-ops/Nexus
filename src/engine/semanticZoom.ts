@@ -36,8 +36,11 @@ export const PLANET_COMPENSATION_START_ZOOM = 0.78;
  */
 export const NODE_ZOOM_BANDS: Record<NodeType, ZoomBand> = {
   system: { fadeInStart: 0, fadeInEnd: 0 },
+  black_hole: { fadeInStart: 0, fadeInEnd: 0 },
   planet: { fadeInStart: 0.42, fadeInEnd: 0.52 },
+  neutron_star: { fadeInStart: 0.42, fadeInEnd: 0.52 },
   star: { fadeInStart: 0.62, fadeInEnd: 0.76 },
+  white_dwarf: { fadeInStart: 0.62, fadeInEnd: 0.76 },
   moon: { fadeInStart: 0.82, fadeInEnd: 0.98 },
 };
 
@@ -81,15 +84,15 @@ export const ZOOM_LAYER_PRESETS: ZoomLayerPreset[] = [
  */
 export function getZoomOutRadiusMultiplier(nodeType: NodeType, zoom: number): number {
   const safeZoom = Math.max(MIN_UNIVERSE_ZOOM, zoom);
-  if (nodeType === 'system') {
+  if (nodeType === 'system' || nodeType === 'black_hole') {
     if (safeZoom >= SYSTEM_COMPENSATION_START_ZOOM) return 1;
     return Math.min(5.6, Math.pow(SYSTEM_COMPENSATION_START_ZOOM / safeZoom, 1.24));
   }
-  if (nodeType === 'planet') {
+  if (nodeType === 'planet' || nodeType === 'neutron_star') {
     if (safeZoom >= PLANET_COMPENSATION_START_ZOOM) return 1;
     return Math.min(2.1, Math.pow(PLANET_COMPENSATION_START_ZOOM / safeZoom, 1.05));
   }
-  if (nodeType === 'star') {
+  if (nodeType === 'star' || nodeType === 'white_dwarf') {
     if (safeZoom >= PLANET_COMPENSATION_START_ZOOM) return 1;
     return Math.min(1.65, Math.pow(PLANET_COMPENSATION_START_ZOOM / safeZoom, 0.85));
   }
@@ -110,7 +113,7 @@ export function getNodeZoomVisibility(
   semanticZoomEnabled: boolean,
   forceVisible = false
 ): NodeZoomVisibility {
-  if (!semanticZoomEnabled || forceVisible || nodeType === 'system') {
+  if (!semanticZoomEnabled || forceVisible || nodeType === 'system' || nodeType === 'black_hole') {
     return { visible: true, opacity: 1, scale: 1, interactive: true };
   }
 
@@ -152,10 +155,13 @@ export function getRecommendedFocusZoom(nodeType: NodeType, semanticZoomEnabled:
     case 'moon':
       return 1.12;
     case 'star':
+    case 'white_dwarf':
       return 0.92;
     case 'planet':
+    case 'neutron_star':
       return 0.72;
     case 'system':
+    case 'black_hole':
       return 0.62;
   }
 }

@@ -306,6 +306,9 @@ export function CreateNodeModal({
                 <option value="planet">{tr('Planeta (tópico específico)', 'Planet (specific topic)')}</option>
                 <option value="moon">{tr('Lua (subtópico ou conceito)', 'Moon (subtopic or concept)')}</option>
                 <option value="star">{tr('Estrela (conceito transversal)', 'Star (cross-cutting concept)')}</option>
+                <option value="white_dwarf">{tr('Anã branca (futuro / compacto)', 'White dwarf (future / compact)')}</option>
+                <option value="neutron_star">{tr('Estrela de nêutrons (futuro / denso)', 'Neutron star (future / dense)')}</option>
+                <option value="black_hole">{tr('Buraco negro (futuro / singularidade)', 'Black hole (future / singularity)')}</option>
               </select>
             </div>
           </div>

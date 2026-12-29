@@ -4,12 +4,18 @@ export type SystemSkinId = 'classic' | 'solar_flare' | 'blue_giant' | 'red_dwarf
 export type PlanetSkinId = 'classic' | 'terrestrial' | 'ringed_gas' | 'gas_storm' | 'ice_world';
 export type MoonSkinId = 'classic' | 'cratered' | 'crescent' | 'volcanic' | 'icy_europa';
 export type StarSkinId = 'classic' | 'radiant' | 'supernova' | 'diamond';
+export type WhiteDwarfSkinId = 'classic' | 'sirius_b' | 'crystallized' | 'cool_amber';
+export type NeutronStarSkinId = 'classic' | 'magnetar' | 'millisecond_pulsar' | 'kilonova';
+export type BlackHoleSkinId = 'classic' | 'gargantua' | 'quasar' | 'sagittarius';
 
 export interface NodeSkinSelection {
   system: SystemSkinId;
   planet: PlanetSkinId;
   moon: MoonSkinId;
   star: StarSkinId;
+  white_dwarf: WhiteDwarfSkinId;
+  neutron_star: NeutronStarSkinId;
+  black_hole: BlackHoleSkinId;
 }
 
 export type ScoreFontId =
@@ -41,6 +47,9 @@ export const DEFAULT_NODE_SKINS: NodeSkinSelection = {
   planet: 'terrestrial',
   moon: 'cratered',
   star: 'radiant',
+  white_dwarf: 'sirius_b',
+  neutron_star: 'magnetar',
+  black_hole: 'gargantua',
 };
 
 export const DEFAULT_SCORE_FONT: ScoreFontId = 'ibm_plex_mono';
@@ -50,6 +59,9 @@ export const NODE_SKIN_CATALOG: {
   planet: NodeSkinOption<PlanetSkinId>[];
   moon: NodeSkinOption<MoonSkinId>[];
   star: NodeSkinOption<StarSkinId>[];
+  white_dwarf: NodeSkinOption<WhiteDwarfSkinId>[];
+  neutron_star: NodeSkinOption<NeutronStarSkinId>[];
+  black_hole: NodeSkinOption<BlackHoleSkinId>[];
 } = {
   system: [
     { id: 'solar_flare', name: 'Sol Dourado', description: 'Coroa quente e plasma âmbar' },
@@ -77,6 +89,24 @@ export const NODE_SKIN_CATALOG: {
     { id: 'supernova', name: 'Supernova', description: 'Onda de choque expansiva' },
     { id: 'diamond', name: 'Cristal', description: 'Facetas geométricas luminosas' },
     { id: 'classic', name: 'Clássico', description: 'Estrela simples de 4 pontas' },
+  ],
+  white_dwarf: [
+    { id: 'sirius_b', name: 'Sirius B', description: 'Núcleo branco-pérola e nebulosa ciano' },
+    { id: 'crystallized', name: 'Diamante Cósmico', description: 'Facetas cristalinas de carbono-oxigênio' },
+    { id: 'cool_amber', name: 'Resfriamento', description: 'Brilho degenerado champanhe quente' },
+    { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
+  ],
+  neutron_star: [
+    { id: 'magnetar', name: 'Magnetar', description: 'Arcos dipolares elétricos e jatos polares' },
+    { id: 'millisecond_pulsar', name: 'Milissegundo', description: 'Cones violeta e arcos de plasma' },
+    { id: 'kilonova', name: 'Quilonova', description: 'Envelope dourado e coroa índigo' },
+    { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
+  ],
+  black_hole: [
+    { id: 'gargantua', name: 'Gargântua', description: 'Disco dourado com lente gravitacional' },
+    { id: 'quasar', name: 'Quasar', description: 'Disco azul-violeta com jatos relativísticos' },
+    { id: 'sagittarius', name: 'Sagitário A*', description: 'Anel de plasma dourado assimétrico' },
+    { id: 'classic', name: 'Clássico', description: 'Disco escuro minimalista' },
   ],
 };
 
@@ -142,12 +172,18 @@ export const NODE_TYPE_SKIN_LABELS: Record<NodeType, { title: string; subtitle: 
   planet: { title: 'Planetas', subtitle: 'Tópicos específicos dentro de um sistema' },
   moon: { title: 'Luas', subtitle: 'Subtópicos e conceitos detalhados' },
   star: { title: 'Estrelas', subtitle: 'Conceitos de conexão e referência' },
+  white_dwarf: { title: 'Anãs brancas', subtitle: 'Espaço reservado compacto para futuros conhecimentos' },
+  neutron_star: { title: 'Estrelas de nêutrons', subtitle: 'Espaço reservado denso para futuros conhecimentos' },
+  black_hole: { title: 'Buracos negros', subtitle: 'Espaço reservado central para futuros conhecimentos' },
 };
 
 const VALID_SYSTEM = new Set<string>(NODE_SKIN_CATALOG.system.map((s) => s.id));
 const VALID_PLANET = new Set<string>(NODE_SKIN_CATALOG.planet.map((s) => s.id));
 const VALID_MOON = new Set<string>(NODE_SKIN_CATALOG.moon.map((s) => s.id));
 const VALID_STAR = new Set<string>(NODE_SKIN_CATALOG.star.map((s) => s.id));
+const VALID_WHITE_DWARF = new Set<string>(NODE_SKIN_CATALOG.white_dwarf.map((s) => s.id));
+const VALID_NEUTRON_STAR = new Set<string>(NODE_SKIN_CATALOG.neutron_star.map((s) => s.id));
+const VALID_BLACK_HOLE = new Set<string>(NODE_SKIN_CATALOG.black_hole.map((s) => s.id));
 const VALID_FONTS = new Set<string>(SCORE_FONT_OPTIONS.map((f) => f.id));
 
 export function sanitizeNodeSkins(raw: unknown): NodeSkinSelection {
@@ -170,6 +206,18 @@ export function sanitizeNodeSkins(raw: unknown): NodeSkinSelection {
       typeof obj.star === 'string' && VALID_STAR.has(obj.star)
         ? (obj.star as StarSkinId)
         : DEFAULT_NODE_SKINS.star,
+    white_dwarf:
+      typeof obj.white_dwarf === 'string' && VALID_WHITE_DWARF.has(obj.white_dwarf)
+        ? (obj.white_dwarf as WhiteDwarfSkinId)
+        : DEFAULT_NODE_SKINS.white_dwarf,
+    neutron_star:
+      typeof obj.neutron_star === 'string' && VALID_NEUTRON_STAR.has(obj.neutron_star)
+        ? (obj.neutron_star as NeutronStarSkinId)
+        : DEFAULT_NODE_SKINS.neutron_star,
+    black_hole:
+      typeof obj.black_hole === 'string' && VALID_BLACK_HOLE.has(obj.black_hole)
+        ? (obj.black_hole as BlackHoleSkinId)
+        : DEFAULT_NODE_SKINS.black_hole,
   };
 }
 
@@ -179,6 +227,9 @@ export function isValidSkinForType(nodeType: NodeType, skinId: unknown): skinId 
   if (nodeType === 'system') return VALID_SYSTEM.has(skinId);
   if (nodeType === 'planet') return VALID_PLANET.has(skinId);
   if (nodeType === 'moon') return VALID_MOON.has(skinId);
+  if (nodeType === 'white_dwarf') return VALID_WHITE_DWARF.has(skinId);
+  if (nodeType === 'neutron_star') return VALID_NEUTRON_STAR.has(skinId);
+  if (nodeType === 'black_hole') return VALID_BLACK_HOLE.has(skinId);
   return VALID_STAR.has(skinId);
 }
 
@@ -443,6 +494,18 @@ export function drawNodeSkinBody(ctx: CanvasRenderingContext2D, opts: DrawNodeSk
     drawMoonSkin(ctx, x, y, r, skinId as MoonSkinId, bgColor, seed);
     return;
   }
+  if (nodeType === 'white_dwarf') {
+    drawWhiteDwarfSkin(ctx, x, y, r, skinId as WhiteDwarfSkinId, bgColor, seed);
+    return;
+  }
+  if (nodeType === 'neutron_star') {
+    drawNeutronStarSkin(ctx, x, y, r, skinId as NeutronStarSkinId, bgColor, seed);
+    return;
+  }
+  if (nodeType === 'black_hole') {
+    drawBlackHoleSkin(ctx, x, y, r, skinId as BlackHoleSkinId, bgColor, seed);
+    return;
+  }
   drawStarSkin(ctx, x, y, r, skinId as StarSkinId, masteryColor, panelColor, bgColor);
 }
 
@@ -562,6 +625,21 @@ export function drawNodeSkinOverlay(ctx: CanvasRenderingContext2D, opts: DrawNod
       ctx.stroke();
       ctx.restore();
     }
+    return;
+  }
+
+  if (nodeType === 'white_dwarf' && skinId !== 'classic') {
+    drawWhiteDwarfOverlay(ctx, x, y, r, skinId as WhiteDwarfSkinId);
+    return;
+  }
+
+  if (nodeType === 'neutron_star' && skinId !== 'classic') {
+    drawNeutronStarOverlay(ctx, x, y, r, skinId as NeutronStarSkinId);
+    return;
+  }
+
+  if (nodeType === 'black_hole' && skinId !== 'classic') {
+    drawBlackHoleOverlay(ctx, x, y, r, skinId as BlackHoleSkinId);
   }
 }
 
@@ -1327,6 +1405,669 @@ function drawStarSkin(
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/* ------------------------------------------------------------------ */
+/*  ANÃ BRANCA (white_dwarf) — Remanescente estelar degenerado        */
+/* ------------------------------------------------------------------ */
+function drawWhiteDwarfSkin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: WhiteDwarfSkinId,
+  bgColor: string,
+  seed?: string | number
+) {
+  const rand = makePrng(seed ?? `wd-${skin}`);
+
+  if (skin === 'cool_amber') {
+    // Nebulosa planetária quente e sutil ao redor de uma anã branca antiga
+    const neb = ctx.createRadialGradient(x, y, r * 0.78, x, y, r * 1.72);
+    neb.addColorStop(0, 'rgba(254, 243, 199, 0.56)');
+    neb.addColorStop(0.35, 'rgba(251, 191, 36, 0.22)');
+    neb.addColorStop(0.66, 'rgba(244, 114, 182, 0.08)');
+    neb.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.fillStyle = neb;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.22)';
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    const grad = ctx.createRadialGradient(x - r * 0.14, y - r * 0.14, r * 0.04, x, y, r * 1.02);
+    grad.addColorStop(0, '#FFFDF7');
+    grad.addColorStop(0.34, '#FEF3C7');
+    grad.addColorStop(0.68, '#F59E0B');
+    grad.addColorStop(0.9, '#9A3412');
+    grad.addColorStop(1, '#2D120A');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+    // Atmosfera densa com textura sutil de cristalização térmica
+    for (let i = 0; i < 14; i++) {
+      const a = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * 0.72 * r;
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.04 + rand() * 0.06), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (skin === 'crystallized') {
+    const aura = ctx.createRadialGradient(x, y, r * 0.65, x, y, r * 1.66);
+    aura.addColorStop(0, 'rgba(224, 242, 254, 0.64)');
+    aura.addColorStop(0.36, 'rgba(96, 165, 250, 0.28)');
+    aura.addColorStop(0.7, 'rgba(99, 102, 241, 0.12)');
+    aura.addColorStop(1, 'rgba(99, 102, 241, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.66, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    const core = ctx.createRadialGradient(x - r * 0.12, y - r * 0.16, r * 0.04, x, y, r * 1.04);
+    core.addColorStop(0, '#FFFFFF');
+    core.addColorStop(0.32, '#E0F2FE');
+    core.addColorStop(0.68, '#3B82F6');
+    core.addColorStop(1, '#0B1638');
+    ctx.fillStyle = core;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+    // Malha de facetas do núcleo cristalizado de carbono-oxigênio
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rand() * Math.PI * 0.5);
+    const sides = 6;
+    for (let ring = 0; ring < 2; ring++) {
+      const rr = r * (ring === 0 ? 0.56 : 0.9);
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const ang = (i / sides) * Math.PI * 2;
+        const px = Math.cos(ang) * rr;
+        const py = Math.sin(ang) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = ring === 0 ? 'rgba(255, 255, 255, 0.28)' : 'rgba(186, 230, 253, 0.1)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = Math.max(0.6, r * 0.028);
+      ctx.stroke();
+    }
+    for (let i = 0; i < sides; i++) {
+      const ang = (i / sides) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * r * 0.92, Math.sin(ang) * r * 0.92);
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.28)';
+      ctx.lineWidth = Math.max(0.5, r * 0.02);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // sirius_b (padrão) — brilho intenso branco-azulado + véu de nebulosa planetária
+  const outerVeil = ctx.createRadialGradient(x, y, r * 0.72, x, y, r * 1.88);
+  outerVeil.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+  outerVeil.addColorStop(0.28, 'rgba(186, 230, 253, 0.44)');
+  outerVeil.addColorStop(0.58, 'rgba(56, 189, 248, 0.18)');
+  outerVeil.addColorStop(0.84, 'rgba(167, 139, 250, 0.06)');
+  outerVeil.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  ctx.fillStyle = outerVeil;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.88, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Véu delicado de nebulosa planetária em expansão
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rand() * Math.PI);
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.26)';
+  ctx.lineWidth = Math.max(1.1, r * 0.08);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.56, r * 1.38, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(196, 181, 253, 0.16)';
+  ctx.lineWidth = Math.max(0.7, r * 0.045);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.72, r * 1.52, 0.5, 0.3, Math.PI * 1.75);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  const grad = ctx.createRadialGradient(x - r * 0.1, y - r * 0.1, r * 0.04, x, y, r * 1.02);
+  grad.addColorStop(0, '#FFFFFF');
+  grad.addColorStop(0.42, '#F0F9FF');
+  grad.addColorStop(0.72, '#7DD3FC');
+  grad.addColorStop(0.92, '#0284C7');
+  grad.addColorStop(1, bgColor === '#000000' ? '#082F49' : '#0B2545');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+  // Micro-cintilação da atmosfera de hidrogênio puro
+  for (let i = 0; i < 18; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = Math.sqrt(rand()) * 0.7 * r;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + rand() * 0.16})`;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.03 + rand() * 0.045), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawWhiteDwarfOverlay(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: WhiteDwarfSkinId
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  const tint = skin === 'cool_amber' ? 'rgba(254, 243, 199, 0.72)' : 'rgba(224, 242, 254, 0.8)';
+  const spikeLen = skin === 'crystallized' ? r * 1.62 : r * 1.82;
+
+  const spikeGrad = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, spikeLen);
+  spikeGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  spikeGrad.addColorStop(0.28, tint);
+  spikeGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = spikeGrad;
+  traceStar(ctx, 0, 0, 4, spikeLen, r * 0.065);
+  ctx.fill();
+
+  traceStar(ctx, 0, 0, 4, spikeLen * 0.58, r * 0.045, Math.PI / 4);
+  ctx.fillStyle = skin === 'cool_amber' ? 'rgba(253, 230, 138, 0.45)' : 'rgba(186, 230, 253, 0.45)';
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/*  ESTRELA DE NÊUTRONS (neutron_star) — Magnetar / Pulsar / Quilonova*/
+/* ------------------------------------------------------------------ */
+function drawNeutronStarSkin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: NeutronStarSkinId,
+  bgColor: string,
+  seed?: string | number
+) {
+  const rand = makePrng(seed ?? `ns-${skin}`);
+
+  if (skin === 'kilonova') {
+    // Envelope dourado de fusão + coroa índigo/ciano
+    const outer = ctx.createRadialGradient(x, y, r * 0.4, x, y, r * 1.98);
+    outer.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+    outer.addColorStop(0.28, 'rgba(125, 211, 252, 0.55)');
+    outer.addColorStop(0.54, 'rgba(245, 158, 11, 0.28)');
+    outer.addColorStop(0.8, 'rgba(99, 102, 241, 0.14)');
+    outer.addColorStop(1, 'rgba(99, 102, 241, 0)');
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.98, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Onda de choque ejecta assimétrica
+    ctx.save();
+    ctx.translate(x, y);
+    for (let ring = 0; ring < 3; ring++) {
+      ctx.rotate(0.75 + rand() * 0.35);
+      ctx.strokeStyle =
+        ring === 0
+          ? 'rgba(251, 191, 36, 0.42)'
+          : ring === 1
+            ? 'rgba(167, 139, 250, 0.34)'
+            : 'rgba(103, 232, 249, 0.28)';
+      ctx.lineWidth = Math.max(1, r * (0.09 - ring * 0.015));
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * (1.35 + ring * 0.16), r * (1.02 + ring * 0.12), 0, 0.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+    const core = ctx.createRadialGradient(x, y, r * 0.04, x, y, r);
+    core.addColorStop(0, '#FFFFFF');
+    core.addColorStop(0.32, '#BAE6FD');
+    core.addColorStop(0.68, '#6366F1');
+    core.addColorStop(1, '#1E1B4B');
+    ctx.fillStyle = core;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+    return;
+  }
+
+  const isViolet = skin === 'millisecond_pulsar';
+  const tilt = isViolet ? 0.42 : -0.55;
+  const jetRgb = isViolet ? '192, 132, 252' : '103, 232, 249';
+  const outerRgb = isViolet ? '139, 92, 246' : '2, 132, 199';
+
+  // Coroa magnetosférica
+  const aura = ctx.createRadialGradient(x, y, r * 0.35, x, y, r * 1.9);
+  aura.addColorStop(0, `rgba(${jetRgb}, 0.62)`);
+  aura.addColorStop(0.45, `rgba(${outerRgb}, 0.24)`);
+  aura.addColorStop(1, `rgba(${outerRgb}, 0)`);
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+
+  // Linhas de campo magnético dipolar (duplo loop simétrico)
+  for (const side of [-1, 1]) {
+    ctx.strokeStyle = `rgba(${jetRgb}, 0.26)`;
+    ctx.lineWidth = Math.max(0.8, r * 0.042);
+    ctx.beginPath();
+    ctx.ellipse(side * r * 0.88, 0, r * 0.88, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(${jetRgb}, 0.46)`;
+    ctx.lineWidth = Math.max(0.7, r * 0.028);
+    ctx.beginPath();
+    ctx.ellipse(side * r * 0.58, 0, r * 0.58, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Cones de radiação relativística saindo dos polos magnéticos
+  const jetLen = isViolet ? r * 2.15 : r * 2.05;
+  const coneHalfW = isViolet ? r * 0.34 : r * 0.18;
+  const jetGrad = ctx.createLinearGradient(0, -jetLen, 0, jetLen);
+  jetGrad.addColorStop(0, `rgba(${jetRgb}, 0)`);
+  jetGrad.addColorStop(0.24, `rgba(${jetRgb}, 0.42)`);
+  jetGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.94)');
+  jetGrad.addColorStop(0.76, `rgba(${jetRgb}, 0.42)`);
+  jetGrad.addColorStop(1, `rgba(${jetRgb}, 0)`);
+  ctx.fillStyle = jetGrad;
+  ctx.beginPath();
+  ctx.moveTo(-coneHalfW, -jetLen);
+  ctx.lineTo(coneHalfW, -jetLen);
+  ctx.lineTo(r * 0.03, 0);
+  ctx.lineTo(coneHalfW, jetLen);
+  ctx.lineTo(-coneHalfW, jetLen);
+  ctx.lineTo(-r * 0.03, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Espinha dorsal branca colimada dos jatos
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.05, -jetLen * 0.84);
+  ctx.lineTo(r * 0.05, -jetLen * 0.84);
+  ctx.lineTo(r * 0.012, 0);
+  ctx.lineTo(r * 0.05, jetLen * 0.84);
+  ctx.lineTo(-r * 0.05, jetLen * 0.84);
+  ctx.lineTo(-r * 0.012, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Crosta ultradensa da estrela de nêutrons
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  const crust = ctx.createRadialGradient(x - r * 0.12, y - r * 0.12, r * 0.05, x, y, r * 1.02);
+  if (isViolet) {
+    crust.addColorStop(0, '#FFFFFF');
+    crust.addColorStop(0.28, '#F3E8FF');
+    crust.addColorStop(0.62, '#9333EA');
+    crust.addColorStop(0.9, '#3B0764');
+    crust.addColorStop(1, bgColor);
+  } else {
+    crust.addColorStop(0, '#FFFFFF');
+    crust.addColorStop(0.28, '#CFFAFE');
+    crust.addColorStop(0.62, '#06B6D4');
+    crust.addColorStop(0.9, '#083344');
+    crust.addColorStop(1, bgColor);
+  }
+  ctx.fillStyle = crust;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+  // Fraturas magnéticas / filamentos energéticos na crosta
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+  ctx.lineWidth = Math.max(0.7, r * 0.04);
+  for (let b = -1; b <= 1; b++) {
+    ctx.beginPath();
+    ctx.ellipse(0, b * r * 0.28, r * 0.92, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawNeutronStarOverlay(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: NeutronStarSkinId
+) {
+  if (skin === 'kilonova') {
+    ctx.save();
+    ctx.translate(x, y);
+    const spark = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.95);
+    spark.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+    spark.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = spark;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const isViolet = skin === 'millisecond_pulsar';
+  const tilt = isViolet ? 0.42 : -0.55;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+
+  // Arco frontal equatorial sutil de energia eletromagnética
+  ctx.strokeStyle = isViolet ? 'rgba(233, 213, 255, 0.62)' : 'rgba(165, 243, 252, 0.68)';
+  ctx.lineWidth = Math.max(0.9, r * 0.048);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.18, r * 0.26, 0, 0.08, Math.PI - 0.08);
+  ctx.stroke();
+
+  // Focos luminosos nos polos magnéticos
+  for (const py of [-r * 0.92, r * 0.92]) {
+    const cap = ctx.createRadialGradient(0, py, 0, 0, py, r * 0.28);
+    cap.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    cap.addColorStop(0.5, isViolet ? 'rgba(192, 132, 252, 0.45)' : 'rgba(103, 232, 249, 0.45)');
+    cap.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = cap;
+    ctx.beginPath();
+    ctx.arc(0, py, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
+/*  BURACO NEGRO (black_hole) — Gargântua / Quasar / Sagitário A*     */
+/* ------------------------------------------------------------------ */
+function drawBlackHoleSkin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: BlackHoleSkinId,
+  _bgColor: string,
+  seed?: string | number
+) {
+  const rand = makePrng(seed ?? `bh-${skin}`);
+  const isQuasar = skin === 'quasar';
+  const isSgr = skin === 'sagittarius';
+  const diskTilt = isQuasar ? -0.18 : -0.22;
+
+  if (isSgr) {
+    // Inspirado na imagem real do EHT (Event Horizon Telescope) — Sagitário A*
+    const outerGlow = ctx.createRadialGradient(x, y, r * 0.65, x, y, r * 1.98);
+    outerGlow.addColorStop(0, 'rgba(254, 240, 138, 0.46)');
+    outerGlow.addColorStop(0.28, 'rgba(249, 115, 22, 0.42)');
+    outerGlow.addColorStop(0.56, 'rgba(194, 65, 12, 0.16)');
+    outerGlow.addColorStop(1, 'rgba(124, 45, 18, 0)');
+    ctx.fillStyle = outerGlow;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.98, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Anel turbulento de plasma ao redor do horizonte
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+    ctx.lineWidth = Math.max(2.6, r * 0.24);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Três nós térmicos assimétricos característicos do anel de Sagitário A*
+    const knotAngles = [0.65, 2.75, -1.35];
+    for (const ang of knotAngles) {
+      const kx = Math.cos(ang + (rand() - 0.5) * 0.14) * r * 1.12;
+      const ky = Math.sin(ang + (rand() - 0.5) * 0.14) * r * 1.12;
+      const knot = ctx.createRadialGradient(kx, ky, 0, kx, ky, r * 0.5);
+      knot.addColorStop(0, 'rgba(255, 251, 235, 0.92)');
+      knot.addColorStop(0.38, 'rgba(251, 191, 36, 0.58)');
+      knot.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = knot;
+      ctx.beginPath();
+      ctx.arc(kx, ky, r * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Sombra absoluta do horizonte de eventos
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fino anel de fótons
+    ctx.strokeStyle = 'rgba(254, 249, 195, 0.72)';
+    ctx.lineWidth = Math.max(0.9, r * 0.032);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.96, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+
+  // Gargântua ou Quasar (disco de acreção inclinado + arcos de lente gravitacional)
+  const outer = ctx.createRadialGradient(x, y, r * 0.7, x, y, r * 2.15);
+  if (isQuasar) {
+    outer.addColorStop(0, 'rgba(196, 181, 253, 0.56)');
+    outer.addColorStop(0.32, 'rgba(56, 189, 248, 0.28)');
+    outer.addColorStop(0.62, 'rgba(124, 58, 237, 0.14)');
+    outer.addColorStop(1, 'rgba(67, 56, 202, 0)');
+  } else {
+    outer.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+    outer.addColorStop(0.32, 'rgba(245, 158, 11, 0.3)');
+    outer.addColorStop(0.62, 'rgba(194, 65, 12, 0.12)');
+    outer.addColorStop(1, 'rgba(124, 45, 18, 0)');
+  }
+  ctx.fillStyle = outer;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(diskTilt);
+
+  // Jatos relativísticos do Quasar saindo perpendicularmente ao disco
+  if (isQuasar) {
+    const qJetLen = r * 2.25;
+    const qJet = ctx.createLinearGradient(0, -qJetLen, 0, qJetLen);
+    qJet.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    qJet.addColorStop(0.22, 'rgba(139, 92, 246, 0.36)');
+    qJet.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+    qJet.addColorStop(0.78, 'rgba(139, 92, 246, 0.36)');
+    qJet.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = qJet;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.22, -qJetLen);
+    ctx.lineTo(r * 0.22, -qJetLen);
+    ctx.lineTo(r * 0.04, 0);
+    ctx.lineTo(r * 0.22, qJetLen);
+    ctx.lineTo(-r * 0.22, qJetLen);
+    ctx.lineTo(-r * 0.04, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.06, -qJetLen * 0.85);
+    ctx.lineTo(r * 0.06, -qJetLen * 0.85);
+    ctx.lineTo(r * 0.015, 0);
+    ctx.lineTo(r * 0.06, qJetLen * 0.85);
+    ctx.lineTo(-r * 0.06, qJetLen * 0.85);
+    ctx.lineTo(-r * 0.015, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Arcos de lente gravitacional (luz curvada acima e abaixo da sombra)
+  const lensTopColor = isQuasar ? 'rgba(186, 230, 253, 0.72)' : 'rgba(253, 224, 71, 0.74)';
+  const lensOuterColor = isQuasar ? 'rgba(139, 92, 246, 0.34)' : 'rgba(234, 88, 12, 0.36)';
+  for (const arcSign of [-1, 1]) {
+    const startA = arcSign === -1 ? Math.PI * 1.04 : 0.04;
+    const endA = arcSign === -1 ? Math.PI * 1.96 : Math.PI - 0.04;
+    ctx.strokeStyle = lensOuterColor;
+    ctx.lineWidth = Math.max(2.6, r * (arcSign === -1 ? 0.22 : 0.16));
+    ctx.beginPath();
+    ctx.ellipse(0, arcSign * r * 0.04, r * 1.18, r * (arcSign === -1 ? 1.18 : 1.05), 0, startA, endA);
+    ctx.stroke();
+
+    ctx.strokeStyle = lensTopColor;
+    ctx.lineWidth = Math.max(1.2, r * (arcSign === -1 ? 0.085 : 0.06));
+    ctx.beginPath();
+    ctx.ellipse(0, arcSign * r * 0.03, r * 1.12, r * (arcSign === -1 ? 1.1 : 1.0), 0, startA, endA);
+    ctx.stroke();
+  }
+
+  // Metade traseira do disco de acreção com beaming Doppler (lado esquerdo mais brilhante)
+  const rearGrad = ctx.createLinearGradient(-r * 1.95, 0, r * 1.95, 0);
+  if (isQuasar) {
+    rearGrad.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+    rearGrad.addColorStop(0.32, 'rgba(56, 189, 248, 0.72)');
+    rearGrad.addColorStop(0.7, 'rgba(139, 92, 246, 0.54)');
+    rearGrad.addColorStop(1, 'rgba(76, 29, 149, 0.25)');
+  } else {
+    rearGrad.addColorStop(0, 'rgba(255, 251, 235, 0.94)');
+    rearGrad.addColorStop(0.3, 'rgba(251, 191, 36, 0.78)');
+    rearGrad.addColorStop(0.68, 'rgba(234, 88, 12, 0.56)');
+    rearGrad.addColorStop(1, 'rgba(124, 45, 18, 0.28)');
+  }
+  ctx.strokeStyle = rearGrad;
+  ctx.lineWidth = Math.max(2.6, r * 0.22);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.72, r * 0.34, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = isQuasar ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 251, 235, 0.68)';
+  ctx.lineWidth = Math.max(0.9, r * 0.05);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.48, r * 0.29, 0, Math.PI * 1.04, Math.PI * 1.96);
+  ctx.stroke();
+  ctx.restore();
+
+  // Horizonte de eventos (preto absoluto)
+  const voidGrad = ctx.createRadialGradient(x, y, 0, x, y, r * 0.98);
+  voidGrad.addColorStop(0, '#000000');
+  voidGrad.addColorStop(0.86, '#000000');
+  voidGrad.addColorStop(1, '#09090B');
+  ctx.fillStyle = voidGrad;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.96, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anel de fótons incandescente ao redor da sombra
+  ctx.strokeStyle = isQuasar ? 'rgba(224, 242, 254, 0.92)' : 'rgba(255, 251, 235, 0.94)';
+  ctx.lineWidth = Math.max(1.2, r * 0.045);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.97, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawBlackHoleOverlay(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  skin: BlackHoleSkinId
+) {
+  if (skin === 'sagittarius') {
+    // Filamentos suaves de plasma na borda inferior frontal
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
+    ctx.lineWidth = Math.max(0.8, r * 0.04);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.08, 0.25, Math.PI * 0.92);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const isQuasar = skin === 'quasar';
+  const diskTilt = isQuasar ? -0.18 : -0.22;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(diskTilt);
+
+  // Parte frontal do disco de acreção contornando a borda inferior da sombra
+  const frontGrad = ctx.createLinearGradient(-r * 1.98, 0, r * 1.98, 0);
+  if (isQuasar) {
+    frontGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    frontGrad.addColorStop(0.26, 'rgba(125, 211, 252, 0.88)');
+    frontGrad.addColorStop(0.64, 'rgba(139, 92, 246, 0.72)');
+    frontGrad.addColorStop(1, 'rgba(59, 7, 100, 0.44)');
+  } else {
+    frontGrad.addColorStop(0, 'rgba(255, 253, 240, 0.98)');
+    frontGrad.addColorStop(0.28, 'rgba(253, 224, 71, 0.9)');
+    frontGrad.addColorStop(0.62, 'rgba(249, 115, 22, 0.78)');
+    frontGrad.addColorStop(1, 'rgba(124, 45, 18, 0.46)');
+  }
+
+  // Faixa externa mais difusa
+  ctx.strokeStyle = isQuasar ? 'rgba(99, 102, 241, 0.34)' : 'rgba(234, 88, 12, 0.38)';
+  ctx.lineWidth = Math.max(3.6, r * 0.32);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.14, r * 1.88, r * 0.36, 0, -0.05, Math.PI + 0.05);
+  ctx.stroke();
+
+  // Faixa principal relativística
+  ctx.strokeStyle = frontGrad;
+  ctx.lineWidth = Math.max(2.2, r * 0.17);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.13, r * 1.72, r * 0.31, 0, -0.03, Math.PI + 0.03);
+  ctx.stroke();
+
+  // Filete interno incandescente (ISCO)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
+  ctx.lineWidth = Math.max(0.8, r * 0.045);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.12, r * 1.54, r * 0.26, 0, 0.08, Math.PI * 0.86);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 /**

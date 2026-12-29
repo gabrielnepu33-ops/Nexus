@@ -40,7 +40,9 @@ import {
   validateUniverseData,
 } from './engine/storage';
 import {
+  applyPortableAppearance,
   bootstrapUniverseDb,
+  buildPortableAppearance,
   buildPortableExport,
   dbClearBackgroundImage,
   dbDeleteAttachment,
@@ -49,6 +51,7 @@ import {
   dbDeleteNodeCascade,
   dbDeleteQuestion,
   dbLoadAppearance,
+  dbPromoteAttachmentToLibrary,
   dbPutAttachment,
   dbPutConnection,
   dbPutGalaxy,
@@ -61,6 +64,7 @@ import {
   dbSaveAppearanceSettings,
   dbSaveBackgroundImage,
   getStorageHealth,
+  loadUniverseFromDb,
   replaceUniverseInDb,
   requestPersistentLocalStorage,
   saveUniverseToComputerFile,
@@ -72,6 +76,7 @@ import {
 } from './engine/appearance';
 import {
   buildNodeDeletionPlan,
+  makeLibraryAttachmentOwner,
   makeQuestionAttachmentOwner,
   stripNoteAttachmentPayloads,
   type StorageHealthInfo,
@@ -97,6 +102,29 @@ import {
   decideSyncAction,
   parseSyncEnvelope,
 } from './engine/syncFolder';
+import {
+  clearDriveAccessToken,
+  initGoogleAuth,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+  type GoogleDriveUser,
+} from './engine/googleAuth';
+import {
+  buildDriveSyncEnvelope,
+  decideDriveSyncAction,
+  deleteDriveSyncFile,
+  downloadDriveSyncFile,
+  DriveApiError,
+  findDriveSyncFile,
+  findOrCreateNexusFolder,
+  getBrowserDeviceLabel,
+  loadDriveSyncPrefs,
+  parseDriveSyncEnvelope,
+  saveDriveSyncPrefs,
+  uploadDriveSyncFile,
+  type DriveFileMetadata,
+  type DriveSyncPreferences,
+} from './engine/googleDriveSync';
 import { TopBar } from './components/TopBar';
 import { UniverseCanvas } from './components/UniverseCanvas';
 import { UniverseHud } from './components/UniverseHud';
@@ -104,7 +132,12 @@ import { KnowledgePanel } from './components/KnowledgePanel';
 import { ReviewScreen } from './components/ReviewScreen';
 import { CalendarScreen, type RescheduleUndoEntry } from './components/CalendarScreen';
 import { DiagnosticsScreen } from './components/DiagnosticsScreen';
+import { LibraryScreen } from './components/LibraryScreen';
 import { SettingsScreen } from './components/SettingsScreen';
+import {
+  buildUnifiedLibrary,
+  findAttachmentsToPromoteOnNodeDelete,
+} from './engine/library';
 import { CreateGalaxyModal, CreateNodeModal, DeleteNodeModal } from './components/Modals';
 import { ConnectionPopover } from './components/ConnectionPopover';
 import { I18nProvider } from './i18n';
@@ -118,11 +151,38 @@ export default function App() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [appearance, setAppearance] = useState<AppearanceSettings>(DEFAULT_APPEARANCE);
 
+  // Estado da sincronização com Google Drive (token mantido exclusivamente em memória)
+  const [driveUser, setDriveUser] = useState<GoogleDriveUser | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [driveNeedsReauth, setDriveNeedsReauth] = useState(false);
+  const [drivePrefs, setDrivePrefs] = useState<DriveSyncPreferences>(() => loadDriveSyncPrefs());
+  const [driveRemoteMeta, setDriveRemoteMeta] = useState<DriveFileMetadata | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveBusyLabel, setDriveBusyLabel] = useState<string | null>(null);
+  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveNextSyncAt, setDriveNextSyncAt] = useState<number | null>(null);
+  const [driveDirty, setDriveDirty] = useState(false);
+  const [driveEditSeq, setDriveEditSeq] = useState(0);
+
   const universeRef = useRef<UniverseData>(universe);
   useEffect(() => {
     universeRef.current = universe;
   }, [universe]);
 
+  const appearanceRef = useRef<AppearanceSettings>(appearance);
+  useEffect(() => {
+    appearanceRef.current = appearance;
+  }, [appearance]);
+
+  const drivePrefsRef = useRef<DriveSyncPreferences>(drivePrefs);
+  useEffect(() => {
+    drivePrefsRef.current = drivePrefs;
+  }, [drivePrefs]);
+
+  const driveInFlightRef = useRef(false);
+  const driveDirtyRef = useRef(false);
+  const driveBootDoneRef = useRef(false);
+  const suppressDriveDirtyUntilRef = useRef(0);
   const syncInFlightRef = useRef(false);
   const syncBootDoneRef = useRef(false);
   const suppressNextSyncPushRef = useRef(false);
@@ -130,6 +190,8 @@ export default function App() {
   const lastFocusSyncCheckRef = useRef(0);
 
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('universe');
+  const [libraryFocusFileId, setLibraryFocusFileId] = useState<string | null>(null);
+  const [libraryLinkingNodeId, setLibraryLinkingNodeId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
   const [panelTab, setPanelTab] = useState<PanelTab>('overview');
@@ -580,6 +642,19 @@ export default function App() {
     const removedQSet = new Set(plan.removedQuestionIds);
     const targetParentId = plan.target.parentId;
     const targetName = plan.target.name;
+    const { promoteIds, deleteIds } = findAttachmentsToPromoteOnNodeDelete(universe, nodeId);
+    const promoteSet = new Set(promoteIds);
+    const promotedFiles = (universe.notes[nodeId]?.attachments ?? []).filter((a) =>
+      promoteSet.has(a.id)
+    );
+    const questionImageIds = universe.questions
+      .filter((q) => q.nodeId === nodeId)
+      .flatMap((q) => (q.images ?? []).map((img) => img.id));
+    const safeRemovedAttachmentIds = [...deleteIds, ...questionImageIds];
+
+    for (const pid of promoteIds) {
+      void dbPromoteAttachmentToLibrary(pid);
+    }
 
     setUniverse((prev) => {
       const nextNodes = prev.nodes
@@ -593,6 +668,10 @@ export default function App() {
         Object.entries(prev.learningStates).filter(([k]) => !removedQSet.has(k))
       );
       const nextHistory = prev.reviewHistory.filter((h) => h.nodeId !== nodeId);
+      const nextLibraryFiles =
+        promotedFiles.length > 0
+          ? [...(prev.libraryFiles ?? []), ...promotedFiles]
+          : prev.libraryFiles;
       return {
         ...prev,
         nodes: nextNodes,
@@ -601,6 +680,7 @@ export default function App() {
         questions: nextQuestions,
         learningStates: nextLearningStates,
         reviewHistory: nextHistory,
+        libraryFiles: nextLibraryFiles,
       };
     });
 
@@ -610,7 +690,7 @@ export default function App() {
       removedConnectionIds: plan.removedConnectionIds,
       removedQuestionIds: plan.removedQuestionIds,
       removedHistoryIds: plan.removedHistoryIds,
-      removedAttachmentIds: plan.removedAttachmentIds,
+      removedAttachmentIds: safeRemovedAttachmentIds,
     });
 
     setSelectedNodeId(null);
@@ -786,22 +866,227 @@ export default function App() {
   };
 
   const handleDeleteAttachment = (nodeId: string, attachmentId: string) => {
+    const isReferencedElsewhere = Object.values(universeRef.current.notes).some(
+      (n) => n.nodeId !== nodeId && (n.libraryRefs ?? []).includes(attachmentId)
+    );
     setUniverse((prev) => {
       const currentNote = prev.notes[nodeId];
       if (!currentNote) return prev;
+      const target = currentNote.attachments.find((a) => a.id === attachmentId);
       const updatedNote: NoteEntry = {
         ...currentNote,
         attachments: currentNote.attachments.filter((a) => a.id !== attachmentId),
         updatedAt: new Date().toISOString(),
       };
       void dbPutNoteMetadata(updatedNote);
+      const nextLibraryFiles =
+        isReferencedElsewhere && target
+          ? [...(prev.libraryFiles ?? []).filter((f) => f.id !== attachmentId), target]
+          : prev.libraryFiles;
+      return {
+        ...prev,
+        notes: { ...prev.notes, [nodeId]: updatedNote },
+        libraryFiles: nextLibraryFiles,
+      };
+    });
+    if (isReferencedElsewhere) {
+      void dbPromoteAttachmentToLibrary(attachmentId);
+      notify(
+        trApp(
+          'Desvinculado deste astro. O arquivo continua salvo na Biblioteca por estar referenciado em outro astro.',
+          'Unlinked from this node. The file remains in the Library because another node references it.'
+        )
+      );
+    } else {
+      void dbDeleteAttachment(attachmentId);
+    }
+    void refreshStorageHealth();
+  };
+
+  const handleAddLibraryFiles = async (files: File[]) => {
+    const added: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      sizeBytes: number;
+      dataUrl: string;
+      kind: 'image' | 'file';
+      addedAt: string;
+    }> = [];
+    for (const file of files) {
+      if (file.size > 50 * 1024 * 1024) {
+        notify(
+          trApp(
+            `"${file.name}" ultrapassa o limite de 50 MB.`,
+            `"${file.name}" exceeds the 50 MB limit.`
+          )
+        );
+        continue;
+      }
+      try {
+        const id = createId('lib');
+        const kind: 'image' | 'file' = file.type.startsWith('image/') ? 'image' : 'file';
+        const addedAt = new Date().toISOString();
+        const objectUrl = await dbPutAttachment({
+          id,
+          nodeId: makeLibraryAttachmentOwner(id),
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+          kind,
+          addedAt,
+          blob: file,
+        });
+        added.push({
+          id,
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+          dataUrl: objectUrl,
+          kind,
+          addedAt,
+        });
+      } catch {
+        notify(
+          trApp(
+            `Falha ao salvar "${file.name}" na Biblioteca.`,
+            `Failed to save "${file.name}" to Library.`
+          )
+        );
+      }
+    }
+    if (added.length > 0) {
+      setUniverse((prev) => ({
+        ...prev,
+        libraryFiles: [...added, ...(prev.libraryFiles ?? [])],
+      }));
+      void refreshStorageHealth();
+      notify(
+        added.length === 1
+          ? trApp(
+              `"${added[0].name}" adicionado como arquivo avulso na Biblioteca.`,
+              `"${added[0].name}" added as a standalone file in Library.`
+            )
+          : trApp(
+              `${added.length} arquivos adicionados à Biblioteca.`,
+              `${added.length} files added to Library.`
+            )
+      );
+    }
+  };
+
+  const handleToggleFileNodeLink = (fileId: string, nodeId: string) => {
+    const current = universeRef.current;
+    const ownerNote = Object.values(current.notes).find((n) =>
+      (n.attachments ?? []).some((a) => a.id === fileId)
+    );
+
+    // Se o usuário está desvinculando o arquivo do próprio astro de origem,
+    // promovemos o arquivo para libraryFiles sem perder nenhum byte nem referência cruzada!
+    if (ownerNote && ownerNote.nodeId === nodeId) {
+      const target = ownerNote.attachments.find((a) => a.id === fileId);
+      if (!target) return;
+      void dbPromoteAttachmentToLibrary(fileId);
+      setUniverse((prev) => {
+        const note = prev.notes[nodeId];
+        if (!note) return prev;
+        const updatedNote: NoteEntry = {
+          ...note,
+          attachments: note.attachments.filter((a) => a.id !== fileId),
+          libraryRefs: (note.libraryRefs ?? []).filter((id) => id !== fileId),
+          updatedAt: new Date().toISOString(),
+        };
+        void dbPutNoteMetadata(updatedNote);
+        const alreadyInLib = (prev.libraryFiles ?? []).some((f) => f.id === fileId);
+        return {
+          ...prev,
+          notes: { ...prev.notes, [nodeId]: updatedNote },
+          libraryFiles: alreadyInLib ? prev.libraryFiles : [target, ...(prev.libraryFiles ?? [])],
+        };
+      });
+      notify(
+        trApp(
+          'Arquivo movido para a Biblioteca (desvinculado deste astro).',
+          'File moved to Library (unlinked from this node).'
+        )
+      );
+      return;
+    }
+
+    setUniverse((prev) => {
+      const existingNote = prev.notes[nodeId];
+      const currentRefs = existingNote?.libraryRefs ?? [];
+      const hasRef = currentRefs.includes(fileId);
+      const nextRefs = hasRef
+        ? currentRefs.filter((id) => id !== fileId)
+        : [...currentRefs, fileId];
+      const updatedNote: NoteEntry = existingNote
+        ? {
+            ...existingNote,
+            libraryRefs: nextRefs,
+            updatedAt: new Date().toISOString(),
+          }
+        : {
+            id: createId('note'),
+            nodeId,
+            content: '',
+            links: [],
+            attachments: [],
+            libraryRefs: nextRefs,
+            updatedAt: new Date().toISOString(),
+          };
+      void dbPutNoteMetadata(updatedNote);
       return {
         ...prev,
         notes: { ...prev.notes, [nodeId]: updatedNote },
       };
     });
-    void dbDeleteAttachment(attachmentId);
+  };
+
+  const handleDeleteLibraryFile = (fileId: string) => {
+    setUniverse((prev) => {
+      const nextNotes: Record<string, NoteEntry> = {};
+      for (const [nid, note] of Object.entries(prev.notes)) {
+        const nextAtts = (note.attachments ?? []).filter((a) => a.id !== fileId);
+        const nextRefs = (note.libraryRefs ?? []).filter((id) => id !== fileId);
+        const changed =
+          nextAtts.length !== (note.attachments ?? []).length ||
+          nextRefs.length !== (note.libraryRefs ?? []).length;
+        if (changed) {
+          const updated: NoteEntry = {
+            ...note,
+            attachments: nextAtts,
+            libraryRefs: nextRefs,
+            updatedAt: new Date().toISOString(),
+          };
+          void dbPutNoteMetadata(updated);
+          nextNotes[nid] = updated;
+        } else {
+          nextNotes[nid] = note;
+        }
+      }
+      return {
+        ...prev,
+        notes: nextNotes,
+        libraryFiles: (prev.libraryFiles ?? []).filter((f) => f.id !== fileId),
+      };
+    });
+    void dbDeleteAttachment(fileId);
     void refreshStorageHealth();
+    notify(trApp('Arquivo excluído da Biblioteca.', 'File deleted from Library.'));
+  };
+
+  const handleOpenNodeNotes = (nodeId: string) => {
+    setActiveScreen('universe');
+    setSelectedNodeId(nodeId);
+    setPanelTab('notes');
+    handleLocateNode(nodeId);
+  };
+
+  const handleOpenFileInLibrary = (fileId?: string, targetNodeId?: string) => {
+    setLibraryFocusFileId(fileId ?? null);
+    setLibraryLinkingNodeId(targetNodeId ?? null);
+    setActiveScreen('library');
   };
 
   const storeQuestionImages = async (questionId: string, files: File[]) => {
@@ -1347,6 +1632,414 @@ export default function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, [desktopInfo, dbReady, syncStatus?.config.folderPath, syncStatus?.config.autoSync, runSmartSyncCheck]);
 
+  /* ------------------------------------------------------------------ */
+  /*  Sincronização na nuvem com Google Drive (OAuth drive.file)        */
+  /* ------------------------------------------------------------------ */
+
+  const updateDrivePrefs = useCallback((patch: Partial<DriveSyncPreferences>) => {
+    setDrivePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveDriveSyncPrefs(next);
+      return next;
+    });
+  }, []);
+
+  const handleDriveApiError = useCallback(
+    (err: unknown, fallbackPt: string, fallbackEn: string) => {
+      if (err instanceof DriveApiError && err.status === 401) {
+        clearDriveAccessToken();
+        setDriveToken(null);
+        setDriveNeedsReauth(true);
+        setDriveError(
+          trApp(
+            'A sessão do Google Drive expirou. Clique em "Reconectar Google Drive" para continuar.',
+            'Your Google Drive session expired. Click "Reconnect Google Drive" to continue.'
+          )
+        );
+        return;
+      }
+      const message = err instanceof Error && err.message ? err.message : trApp(fallbackPt, fallbackEn);
+      setDriveError(message);
+    },
+    [trApp]
+  );
+
+  const refreshDriveMetadata = useCallback(
+    async (tokenOverride?: string): Promise<{ folderId: string; meta: DriveFileMetadata | null } | null> => {
+      const token = tokenOverride ?? driveToken;
+      if (!token) return null;
+      try {
+        const folderId = await findOrCreateNexusFolder(token, drivePrefsRef.current.folderId);
+        const meta = await findDriveSyncFile(token, folderId, drivePrefsRef.current.fileId);
+        setDriveRemoteMeta(meta);
+        updateDrivePrefs({
+          folderId,
+          fileId: meta?.id ?? null,
+        });
+        setDriveError(null);
+        return { folderId, meta };
+      } catch (err) {
+        handleDriveApiError(
+          err,
+          'Não foi possível consultar o arquivo de backup no Google Drive.',
+          'Could not inspect the backup file on Google Drive.'
+        );
+        return null;
+      }
+    },
+    [driveToken, handleDriveApiError, updateDrivePrefs]
+  );
+
+  const handleDrivePush = useCallback(
+    async (opts?: { silent?: boolean }): Promise<boolean> => {
+      if (!driveToken || driveInFlightRef.current) return false;
+      driveInFlightRef.current = true;
+      setDriveBusy(true);
+      setDriveBusyLabel(trApp('Enviando...', 'Uploading...'));
+      setDriveError(null);
+      try {
+        const folderId = await findOrCreateNexusFolder(driveToken, drivePrefsRef.current.folderId);
+        const existing = await findDriveSyncFile(driveToken, folderId, drivePrefsRef.current.fileId);
+
+        const [portableUniverse, portableAppearance] = await Promise.all([
+          buildPortableExport(universeRef.current),
+          buildPortableAppearance(appearanceRef.current),
+        ]);
+        const updatedAt = new Date().toISOString();
+        const deviceName = desktopInfo?.deviceName || getBrowserDeviceLabel();
+        const envelope = buildDriveSyncEnvelope(
+          portableUniverse,
+          portableAppearance,
+          deviceName,
+          updatedAt
+        );
+        const uploaded = await uploadDriveSyncFile(driveToken, {
+          folderId,
+          fileId: existing?.id ?? null,
+          json: JSON.stringify(envelope),
+          updatedAt,
+          deviceName,
+        });
+
+        setDriveRemoteMeta(uploaded);
+        driveDirtyRef.current = false;
+        setDriveDirty(false);
+        updateDrivePrefs({
+          folderId,
+          fileId: uploaded.id,
+          lastSyncedAt: updatedAt,
+          lastSyncedRemoteTime: uploaded.updatedAtProp || uploaded.modifiedTime || updatedAt,
+          lastSyncedDevice: deviceName,
+        });
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Universo completo e visual enviados para o Google Drive.',
+              'Full universe and visuals uploaded to Google Drive.'
+            )
+          );
+        }
+        return true;
+      } catch (err) {
+        handleDriveApiError(
+          err,
+          'Falha ao enviar o backup para o Google Drive.',
+          'Failed to upload backup to Google Drive.'
+        );
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Não foi possível enviar para o Google Drive.',
+              'Could not upload to Google Drive.'
+            )
+          );
+        }
+        return false;
+      } finally {
+        driveInFlightRef.current = false;
+        setDriveBusy(false);
+        setDriveBusyLabel(null);
+      }
+    },
+    [desktopInfo, driveToken, handleDriveApiError, notify, trApp, updateDrivePrefs]
+  );
+
+  const handleDrivePull = useCallback(
+    async (opts?: { silent?: boolean; knownMeta?: DriveFileMetadata | null }): Promise<boolean> => {
+      if (!driveToken || driveInFlightRef.current) return false;
+      driveInFlightRef.current = true;
+      setDriveBusy(true);
+      setDriveBusyLabel(trApp('Baixando...', 'Downloading...'));
+      setDriveError(null);
+      try {
+        const folderId = await findOrCreateNexusFolder(driveToken, drivePrefsRef.current.folderId);
+        const meta =
+          opts?.knownMeta ?? (await findDriveSyncFile(driveToken, folderId, drivePrefsRef.current.fileId));
+        if (!meta) {
+          setDriveRemoteMeta(null);
+          updateDrivePrefs({ folderId, fileId: null });
+          if (!opts?.silent) {
+            notify(
+              trApp(
+                'Nenhum backup encontrado no Google Drive.',
+                'No backup found on Google Drive.'
+              )
+            );
+          }
+          return false;
+        }
+
+        const rawJson = await downloadDriveSyncFile(driveToken, meta.id);
+        const parsed = parseDriveSyncEnvelope(rawJson);
+        if (!parsed) {
+          setDriveError(
+            trApp(
+              'O arquivo salvo no Google Drive está inválido ou corrompido.',
+              'The backup file on Google Drive is invalid or corrupted.'
+            )
+          );
+          return false;
+        }
+
+        suppressDriveDirtyUntilRef.current = Date.now() + 1200;
+        suppressNextSyncPushRef.current = true;
+        dirtyForSyncRef.current = false;
+        driveDirtyRef.current = false;
+        setDriveDirty(false);
+
+        await replaceUniverseInDb(parsed.data);
+        const hydrated = (await loadUniverseFromDb()) ?? parsed.data;
+        setUniverse(hydrated);
+        setSelectedNodeId(null);
+        setFocusedGalaxyId(null);
+
+        const fit = computeFitCamera(
+          hydrated.nodes,
+          window.innerWidth,
+          window.innerHeight - 56,
+          110,
+          hydrated.galaxies
+        );
+        cameraSeqRef.current += 1;
+        currentCameraRef.current = fit;
+        setZoomReadout(fit.zoom);
+        setTargetCamera({ camera: fit, seq: cameraSeqRef.current });
+
+        if (parsed.appearance) {
+          const restoredAppearance = await applyPortableAppearance(parsed.appearance);
+          setAppearance(restoredAppearance);
+          applyThemeCssVariables(restoredAppearance);
+        }
+
+        const nowIso = new Date().toISOString();
+        setDriveRemoteMeta(meta);
+        updateDrivePrefs({
+          folderId,
+          fileId: meta.id,
+          lastSyncedAt: nowIso,
+          lastSyncedRemoteTime: parsed.updatedAt || meta.updatedAtProp || meta.modifiedTime || nowIso,
+          lastSyncedDevice: parsed.deviceName || meta.deviceNameProp || null,
+        });
+        void refreshStorageHealth();
+
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Universo e visual restaurados do Google Drive.',
+              'Universe and visuals restored from Google Drive.'
+            )
+          );
+        }
+        return true;
+      } catch (err) {
+        handleDriveApiError(
+          err,
+          'Falha ao baixar os dados do Google Drive.',
+          'Failed to download data from Google Drive.'
+        );
+        if (!opts?.silent) {
+          notify(
+            trApp(
+              'Não foi possível baixar do Google Drive.',
+              'Could not download from Google Drive.'
+            )
+          );
+        }
+        return false;
+      } finally {
+        driveInFlightRef.current = false;
+        setDriveBusy(false);
+        setDriveBusyLabel(null);
+      }
+    },
+    [driveToken, handleDriveApiError, notify, refreshStorageHealth, trApp, updateDrivePrefs]
+  );
+
+  const handleDriveSyncNow = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!driveToken || driveInFlightRef.current) return;
+      const metaResult = await refreshDriveMetadata(driveToken);
+      if (!metaResult) return;
+
+      const decision = decideDriveSyncAction({
+        remoteExists: Boolean(metaResult.meta),
+        remoteModifiedTime: metaResult.meta?.modifiedTime ?? null,
+        remoteUpdatedAt: metaResult.meta?.updatedAtProp ?? null,
+        lastSyncedRemoteTime: drivePrefsRef.current.lastSyncedRemoteTime,
+        lastSyncedAt: drivePrefsRef.current.lastSyncedAt,
+        hasLocalDirtyChanges: driveDirtyRef.current,
+      });
+
+      if (decision === 'pull') {
+        await handleDrivePull({ silent: opts?.silent, knownMeta: metaResult.meta });
+      } else if (decision === 'push') {
+        await handleDrivePush({ silent: opts?.silent });
+      } else if (!opts?.silent) {
+        notify(
+          trApp(
+            'Seu Google Drive já está em dia.',
+            'Your Google Drive is already up to date.'
+          )
+        );
+      }
+    },
+    [driveToken, handleDrivePull, handleDrivePush, notify, refreshDriveMetadata, trApp]
+  );
+
+  const handleDriveDeleteBackup = useCallback(async () => {
+    if (!driveToken || !driveRemoteMeta || driveInFlightRef.current) return;
+    driveInFlightRef.current = true;
+    setDriveBusy(true);
+    setDriveBusyLabel(trApp('Excluindo...', 'Deleting...'));
+    setDriveError(null);
+    try {
+      await deleteDriveSyncFile(driveToken, driveRemoteMeta.id);
+      setDriveRemoteMeta(null);
+      updateDrivePrefs({
+        fileId: null,
+        lastSyncedRemoteTime: null,
+      });
+      notify(
+        trApp(
+          'Backup removido do Google Drive. Seus dados locais continuam salvos.',
+          'Backup removed from Google Drive. Your local data remains intact.'
+        )
+      );
+    } catch (err) {
+      handleDriveApiError(
+        err,
+        'Falha ao excluir o backup no Google Drive.',
+        'Failed to delete backup from Google Drive.'
+      );
+    } finally {
+      driveInFlightRef.current = false;
+      setDriveBusy(false);
+      setDriveBusyLabel(null);
+    }
+  }, [driveRemoteMeta, driveToken, handleDriveApiError, notify, trApp, updateDrivePrefs]);
+
+  const handleDriveSignIn = useCallback(async () => {
+    setDriveError(null);
+    try {
+      const res = await signInWithGoogleDrive();
+      if (!res) return;
+      setDriveUser(res.user);
+      setDriveToken(res.accessToken);
+      setDriveNeedsReauth(false);
+      await refreshDriveMetadata(res.accessToken);
+      notify(
+        trApp(
+          'Conectado ao Google Drive com sucesso.',
+          'Connected to Google Drive successfully.'
+        )
+      );
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      setDriveError(
+        err instanceof Error && err.message
+          ? err.message
+          : trApp(
+              'Não foi possível autenticar com o Google Drive.',
+              'Could not authenticate with Google Drive.'
+            )
+      );
+    }
+  }, [notify, refreshDriveMetadata, trApp]);
+
+  const handleDriveSignOut = useCallback(async () => {
+    await signOutGoogleDrive();
+    setDriveUser(null);
+    setDriveToken(null);
+    setDriveNeedsReauth(false);
+    setDriveRemoteMeta(null);
+    setDriveError(null);
+    setDriveNextSyncAt(null);
+    notify(trApp('Desconectado do Google Drive.', 'Signed out of Google Drive.'));
+  }, [notify, trApp]);
+
+  // Monitora sessão do Firebase Auth (mantendo token de acesso apenas em memória)
+  useEffect(() => {
+    return initGoogleAuth(
+      (user, accessToken) => {
+        setDriveUser(user);
+        setDriveToken(accessToken);
+        setDriveNeedsReauth(false);
+      },
+      (signedInUser) => {
+        setDriveUser(signedInUser);
+        setDriveToken(null);
+        setDriveNeedsReauth(Boolean(signedInUser));
+      }
+    );
+  }, []);
+
+  // Marca alterações locais em dados ou visual para sincronização com Google Drive
+  useEffect(() => {
+    if (!dbReady) return;
+    if (!driveBootDoneRef.current) {
+      driveBootDoneRef.current = true;
+      return;
+    }
+    if (Date.now() < suppressDriveDirtyUntilRef.current) {
+      return;
+    }
+    driveDirtyRef.current = true;
+    setDriveDirty(true);
+    setDriveEditSeq((seq) => seq + 1);
+  }, [dbReady, universe, appearance]);
+
+  // Agendamento automático por tempo (intervalo decidido pelo usuário)
+  useEffect(() => {
+    if (!dbReady || !driveToken || driveNeedsReauth || drivePrefs.mode !== 'interval') {
+      setDriveNextSyncAt(null);
+      return;
+    }
+    const intervalMs = Math.max(1, drivePrefs.intervalMinutes) * 60_000;
+    setDriveNextSyncAt(Date.now() + intervalMs);
+    const id = window.setInterval(() => {
+      setDriveNextSyncAt(Date.now() + intervalMs);
+      void handleDriveSyncNow({ silent: true });
+    }, intervalMs);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [dbReady, driveToken, driveNeedsReauth, drivePrefs.mode, drivePrefs.intervalMinutes, handleDriveSyncNow]);
+
+  // Sincronização automática 15s após editar (modo "Ao editar")
+  useEffect(() => {
+    if (!dbReady || !driveToken || driveNeedsReauth || drivePrefs.mode !== 'on_edit') {
+      return;
+    }
+    if (driveEditSeq === 0 || !driveDirtyRef.current) return;
+    const timer = window.setTimeout(() => {
+      void handleDriveSyncNow({ silent: true });
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [dbReady, driveToken, driveNeedsReauth, drivePrefs.mode, driveEditSeq, handleDriveSyncNow]);
+
   const handleChooseSyncFolder = async () => {
     const res = await chooseDesktopSyncFolder();
     if (!res || res.status === 'cancelled') return;
@@ -1529,14 +2222,9 @@ export default function App() {
     });
   }, []);
 
-  const attachmentCount = useMemo(
-    () =>
-      Object.values(universe.notes).reduce(
-        (sum, note) => sum + (note.attachments?.length ?? 0),
-        0
-      ),
-    [universe.notes]
-  );
+  const unifiedLibraryItems = useMemo(() => buildUnifiedLibrary(universe), [universe]);
+
+  const attachmentCount = unifiedLibraryItems.length;
 
   const selectedNode = selectedNodeId
     ? universe.nodes.find((n) => n.id === selectedNodeId) ?? null
@@ -1571,6 +2259,7 @@ export default function App() {
           dueCount={totalDueCount}
           onNavigate={(screen) => {
             if (screen === 'review') setReviewFocus(null);
+            if (screen === 'library') setLibraryLinkingNodeId(null);
             setActiveScreen(screen);
           }}
           onCreateNode={() =>
@@ -1728,6 +2417,7 @@ export default function App() {
               note={universe.notes[selectedNode.id]}
               questions={universe.questions.filter((q) => q.nodeId === selectedNode.id)}
               allQuestions={universe.questions}
+              libraryItems={unifiedLibraryItems}
               reviewHistory={universe.reviewHistory.filter((h) => h.nodeId === selectedNode.id)}
               learningStates={universe.learningStates}
               activeTab={panelTab}
@@ -1753,6 +2443,8 @@ export default function App() {
                 void handleAddAttachmentBlob(nid, file, kind);
               }}
               onDeleteAttachment={handleDeleteAttachment}
+              onToggleFileNodeLink={handleToggleFileNodeLink}
+              onOpenFileInLibrary={handleOpenFileInLibrary}
               onCreateQuestion={(q, files) => {
                 void handleCreateQuestion(q, files);
               }}
@@ -1834,6 +2526,43 @@ export default function App() {
           desktopInfo={desktopInfo}
           syncStatus={syncStatus}
           syncBusy={syncBusy}
+          googleDrive={{
+            user: driveUser,
+            hasToken: Boolean(driveToken),
+            needsReauth: driveNeedsReauth,
+            prefs: drivePrefs,
+            remoteMeta: driveRemoteMeta,
+            busy: driveBusy,
+            busyLabel: driveBusyLabel,
+            error: driveError,
+            nextSyncAt: driveNextSyncAt,
+            hasLocalDirtyChanges: driveDirty,
+            onSignIn: () => {
+              void handleDriveSignIn();
+            },
+            onSignOut: () => {
+              void handleDriveSignOut();
+            },
+            onRefreshMeta: () => {
+              void refreshDriveMetadata();
+            },
+            onSyncNow: () => {
+              void handleDriveSyncNow({ silent: false });
+            },
+            onPush: () => {
+              void handleDrivePush({ silent: false });
+            },
+            onPull: () => {
+              void handleDrivePull({ silent: false });
+            },
+            onDeleteBackup: () => {
+              void handleDriveDeleteBackup();
+            },
+            onUpdatePrefs: (patch) => {
+              updateDrivePrefs(patch);
+            },
+            onClearError: () => setDriveError(null),
+          }}
           onLocateNode={handleLocateNode}
           onStartReviewNode={(nodeId) => {
             setReviewFocus({ nodeId, scope: 'self' });
@@ -1914,6 +2643,22 @@ export default function App() {
             void handleRequestPersist();
           }}
           onResetSeed={handleResetSeed}
+        />
+      )}
+
+      {activeScreen === 'library' && (
+        <LibraryScreen
+          universe={universe}
+          initialSelectedFileId={libraryFocusFileId}
+          linkingTargetNodeId={libraryLinkingNodeId}
+          onClearInitialSelection={() => setLibraryFocusFileId(null)}
+          onExitLinkingMode={() => setLibraryLinkingNodeId(null)}
+          onUploadStandaloneFiles={(files) => {
+            void handleAddLibraryFiles(files);
+          }}
+          onToggleFileNodeLink={handleToggleFileNodeLink}
+          onDeleteFile={handleDeleteLibraryFile}
+          onOpenNodeNotes={handleOpenNodeNotes}
         />
       )}
 

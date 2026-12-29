@@ -5,8 +5,11 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileCode2,
   FileText,
+  FolderKanban,
   GitBranch,
+  Globe,
   Image as ImageIcon,
   ImagePlus,
   Link2,
@@ -15,6 +18,8 @@ import {
   Play,
   Plus,
   Trash2,
+  Unlink,
+  Upload,
   X,
   Edit3,
   Check,
@@ -54,7 +59,10 @@ import {
   isImageAttachment,
   isPdfAttachment,
   isPreviewableAttachment,
+  isTextAttachment,
 } from './AttachmentViewerModal';
+import { LibraryReferencePickerModal } from './LibraryReferencePickerModal';
+import { getMaterialsForNode, type UnifiedLibraryItem } from '../engine/library';
 import { getRelatedReviewNodeIds, type NodeReviewScope } from '../engine/reviewQueue';
 import { formatBytes } from '../engine/dbUtils';
 import {
@@ -78,6 +86,7 @@ interface KnowledgePanelProps {
   note: NoteEntry | undefined;
   questions: Question[];
   allQuestions: Question[];
+  libraryItems?: UnifiedLibraryItem[];
   reviewHistory: ReviewHistoryItem[];
   learningStates: Record<string, LearningState>;
   activeTab: PanelTab;
@@ -97,6 +106,8 @@ interface KnowledgePanelProps {
   onSaveNote: (nodeId: string, note: NoteEntry) => void;
   onAddAttachmentBlob?: (nodeId: string, file: File, kind: 'image' | 'file') => void;
   onDeleteAttachment?: (nodeId: string, attachmentId: string) => void;
+  onToggleFileNodeLink?: (fileId: string, nodeId: string) => void;
+  onOpenFileInLibrary?: (fileId?: string, targetNodeId?: string) => void;
   onCreateQuestion: (question: Question, imageFiles?: File[]) => void;
   onUpdateQuestion: (
     questionId: string,
@@ -109,7 +120,15 @@ interface KnowledgePanelProps {
   onNotify: (msg: string) => void;
 }
 
-const NODE_TYPE_KEYS: NodeType[] = ['system', 'planet', 'moon', 'star'];
+const NODE_TYPE_KEYS: NodeType[] = [
+  'system',
+  'planet',
+  'moon',
+  'star',
+  'white_dwarf',
+  'neutron_star',
+  'black_hole',
+];
 const QUESTION_TYPE_KEYS: QuestionType[] = ['open', 'multiple_choice', 'true_false', 'fill_blank'];
 const CONNECTION_TYPE_KEYS: ConnectionType[] = ['related', 'prerequisite', 'application', 'contrast'];
 
@@ -178,6 +197,8 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [noteSavedStamp, setNoteSavedStamp] = useState<string | null>(null);
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false);
+  const [noteDragOver, setNoteDragOver] = useState(false);
 
   // Estado de perguntas
   const [showQuestionForm, setShowQuestionForm] = useState(false);
@@ -235,6 +256,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         content: noteDraft,
         links: note?.links ?? [],
         attachments: note?.attachments ?? [],
+        libraryRefs: note?.libraryRefs,
         updatedAt: new Date().toISOString(),
       });
       setNoteSavedStamp(tr('Salvo localmente', 'Saved locally'));
@@ -266,9 +288,29 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
     return props.allQuestions.filter((q) => idSet.has(q.nodeId)).length;
   }, [indirectNodeIds, props.allQuestions]);
 
+  const nodeMaterials = useMemo(() => {
+    if (props.libraryItems) {
+      return getMaterialsForNode(node.id, props.libraryItems, note?.libraryRefs);
+    }
+    return (note?.attachments ?? []).map((att) => ({
+      id: att.id,
+      attachment: att,
+      category: isPdfAttachment(att)
+        ? ('pdf' as const)
+        : isImageAttachment(att)
+          ? ('image' as const)
+          : isTextAttachment(att)
+            ? ('text' as const)
+            : ('file' as const),
+      isReference: false,
+      originNodeId: node.id,
+      linkedNodeIds: [node.id],
+    }));
+  }, [node.id, props.libraryItems, note?.attachments, note?.libraryRefs]);
+
   const readableAttachments = useMemo(
-    () => (note?.attachments ?? []).filter(isPreviewableAttachment),
-    [note?.attachments]
+    () => nodeMaterials.map((m) => m.attachment).filter(isPreviewableAttachment),
+    [nodeMaterials]
   );
 
   const openNoteAttachmentInViewer = (attachmentId: string) => {
@@ -310,6 +352,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         { id: createId('lnk'), title: linkTitle.trim() || normalizedUrl, url: normalizedUrl },
       ],
       attachments: note?.attachments ?? [],
+      libraryRefs: note?.libraryRefs,
       updatedAt: new Date().toISOString(),
     };
     props.onSaveNote(node.id, entry);
@@ -358,6 +401,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         content: noteDraft,
         links: note?.links ?? [],
         attachments: [...(note?.attachments ?? []), attachment],
+        libraryRefs: note?.libraryRefs,
         updatedAt: new Date().toISOString(),
       });
     };
@@ -895,10 +939,14 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                 );
                 const previewRadius =
                   node.nodeType === 'system'
-                    ? 18
-                    : node.nodeType === 'planet'
-                      ? 15
-                      : 13;
+                    ? 14
+                    : node.nodeType === 'black_hole' || node.nodeType === 'neutron_star'
+                      ? 10
+                      : node.nodeType === 'white_dwarf'
+                        ? 11
+                        : node.nodeType === 'planet'
+                          ? 13
+                          : 12;
 
                 return (
                   <div className="pt-1">
@@ -1247,97 +1295,420 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
         )}
 
         {activeTab === 'notes' && (
-          <div key="notes" className="animate-tab-in space-y-5">
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <label htmlFor="note-editor" className="text-xs font-semibold text-[#CBD5E1]">
-                  {tr('Anotações livres', 'Freeform notes')}
-                </label>
-                <span className="text-[11px] text-[#64748B]">
-                  {noteSavedStamp ?? tr('Salvamento automático', 'Auto-save')}
+          <div
+            key="notes"
+            className="animate-tab-in space-y-5"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setNoteDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+              setNoteDragOver(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setNoteDragOver(false);
+              const dropped = Array.from(e.dataTransfer.files ?? []);
+              for (const file of dropped) {
+                if (file.size > 50 * 1024 * 1024) {
+                  props.onNotify(tr('Limite individual de 50 MB por anexo.', 'Individual limit of 50 MB per attachment.'));
+                  continue;
+                }
+                props.onAddAttachmentBlob?.(node.id, file, file.type.startsWith('image/') ? 'image' : 'file');
+              }
+            }}
+          >
+            {/* Resumo visual rápido */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)]/60 px-3.5 py-2.5 text-[11px]">
+              <div className="flex items-center gap-3 text-[#94A3B8] tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <Paperclip className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                  <strong className="font-semibold text-[#E6EDF7]">{nodeMaterials.length}</strong>{' '}
+                  {nodeMaterials.length === 1 ? tr('material', 'file') : tr('materiais', 'files')}
+                </span>
+                <span className="text-[#334155]">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Link2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  <strong className="font-semibold text-[#E6EDF7]">{(note?.links ?? []).length}</strong>{' '}
+                  {(note?.links ?? []).length === 1 ? 'link' : 'links'}
                 </span>
               </div>
+              <span className="inline-flex items-center gap-1.5 text-[#64748B]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    noteSavedStamp === tr('Salvando...', 'Saving...')
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400'
+                  }`}
+                />
+                {noteSavedStamp ?? tr('Salvo automaticamente', 'Auto-saved')}
+              </span>
+            </div>
 
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => insertSnippet(tr('## Subtítulo', '## Heading'))}
-                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
-                >
-                  {tr('Título', 'Heading')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertSnippet(tr('- Item da lista', '- List item'))}
-                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
-                >
-                  {tr('Lista', 'List')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => insertSnippet(tr('Referência: ', 'Reference: '))}
-                  className="rounded border border-[var(--nexus-border)] bg-[var(--nexus-surface)] px-2 py-1 text-[11px] text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]"
-                >
-                  {tr('Referência', 'Reference')}
-                </button>
+            {/* Editor maduro */}
+            <div className="overflow-hidden rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--nexus-border)] bg-[var(--nexus-panel)]/70 px-3 py-2">
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet(tr('## Subtítulo', '## Heading'))}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                  >
+                    {tr('Título', 'Heading')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet(tr('- Item da lista', '- List item'))}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                  >
+                    {tr('Lista', 'List')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet(tr('- [ ] Tarefa', '- [ ] Task'))}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                  >
+                    {tr('Checklist', 'Checklist')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet(tr('> Citação ou destaque', '> Quote or callout'))}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                  >
+                    {tr('Destaque', 'Callout')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet(tr('Referência: ', 'Reference: '))}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                  >
+                    {tr('Referência', 'Reference')}
+                  </button>
+                </div>
+                <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                  {noteDraft.trim() ? `${noteDraft.trim().split(/\s+/).length}w` : '0w'}
+                </span>
               </div>
 
               <textarea
                 id="note-editor"
-                rows={10}
+                aria-label={tr('Anotações livres', 'Freeform notes')}
+                rows={8}
                 value={noteDraft}
                 onChange={(e) => {
                   setNoteDraft(e.target.value);
                   setNoteSavedStamp(tr('Salvando...', 'Saving...'));
                 }}
                 placeholder={tr(
-                  'Registre explicações, fórmulas, exemplos e referências para este conceito...',
-                  'Write explanations, formulas, examples, and references for this concept...'
+                  'Registre explicações, fórmulas, resumos e conexões conceituais deste astro...',
+                  'Write explanations, formulas, summaries, and conceptual links for this node...'
                 )}
-                className="w-full rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] p-3 text-sm leading-relaxed text-[#E6EDF7] placeholder:text-[#64748B]"
+                className="w-full resize-y bg-transparent p-3.5 text-sm leading-relaxed text-[#E6EDF7] placeholder:text-[#64748B] focus:outline-none"
               />
             </div>
 
-            {/* Links externos */}
+            {/* Materiais visuais e referências da Biblioteca */}
+            <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[#E6EDF7]">
+                  {tr('Materiais e referências visuais', 'Materials and visual references')}
+                </h3>
+                {props.onOpenFileInLibrary && (
+                  <button
+                    type="button"
+                    onClick={() => props.onOpenFileInLibrary?.(undefined, node.id)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-300 hover:underline"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                    {tr('Abrir Biblioteca', 'Open Library')}
+                  </button>
+                )}
+              </div>
+
+              {/* Barra de ações para anexar ou referenciar */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {props.onToggleFileNodeLink && props.libraryItems && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLibraryPicker(true)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/45 bg-sky-400/12 px-2.5 py-2 text-[11.5px] font-semibold text-sky-200 transition hover:bg-sky-400/20"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {tr('Da Biblioteca', 'From Library')}
+                  </button>
+                )}
+                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-2 text-[11.5px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]">
+                  <ImagePlus className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                  {tr('Subir imagem', 'Upload image')}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleFileAttach(e, 'image')}
+                  />
+                </label>
+                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-2 text-[11.5px] font-medium text-[#CBD5E1] transition hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]">
+                  <Paperclip className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+                  {tr('PDF / Texto', 'PDF / Text')}
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => handleFileAttach(e, 'file')}
+                  />
+                </label>
+              </div>
+
+              {noteDragOver && (
+                <div className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-sky-400 bg-sky-500/10 px-4 py-4 text-xs font-medium text-sky-200">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  {tr('Solte o arquivo para anexar neste astro', 'Drop file to attach to this node')}
+                </div>
+              )}
+
+              {nodeMaterials.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)]/45 p-4 text-center">
+                  <FolderKanban className="mx-auto mb-2 h-6 w-6 text-[#64748B]" aria-hidden="true" />
+                  <p className="text-xs text-[#94A3B8]">
+                    {tr(
+                      'Arraste PDFs, imagens ou textos aqui — ou clique em "Da Biblioteca" para referenciar um arquivo existente sem duplicá-lo.',
+                      'Drag PDFs, images, or text files here — or click "From Library" to link an existing file without duplicating it.'
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5">
+                  {nodeMaterials.map((mat) => {
+                    const att = mat.attachment;
+                    const pdf = mat.category === 'pdf';
+                    const img = mat.category === 'image';
+                    const txt = mat.category === 'text';
+                    const canPreview = isPreviewableAttachment(att);
+                    const sharedCount = mat.linkedNodeIds.length;
+                    const originName = mat.originNodeId
+                      ? allNodes.find((n) => n.id === mat.originNodeId)?.name
+                      : null;
+
+                    return (
+                      <div
+                        key={mat.id}
+                        className="group overflow-hidden rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)] transition hover:border-[var(--nexus-border-strong)]"
+                      >
+                        {img ? (
+                          <button
+                            type="button"
+                            onClick={() => openNoteAttachmentInViewer(att.id)}
+                            aria-label={tr(
+                              `Abrir imagem ${att.name} no leitor`,
+                              `Open image ${att.name} in viewer`
+                            )}
+                            className="relative block w-full overflow-hidden bg-[#05070B]"
+                          >
+                            <img
+                              src={att.dataUrl}
+                              alt={att.name}
+                              className="max-h-48 w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                            />
+                            <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-[10.5px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              {tr('Abrir', 'Open')}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canPreview}
+                            onClick={() => canPreview && openNoteAttachmentInViewer(att.id)}
+                            className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition ${
+                              pdf
+                                ? 'bg-sky-500/8 hover:bg-sky-500/14'
+                                : txt
+                                  ? 'bg-amber-500/8 hover:bg-amber-500/14'
+                                  : 'bg-slate-500/8'
+                            } ${canPreview ? 'cursor-pointer' : 'cursor-default'}`}
+                          >
+                            <span
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                                pdf
+                                  ? 'bg-sky-500/15 text-sky-300'
+                                  : txt
+                                    ? 'bg-amber-500/15 text-amber-300'
+                                    : 'bg-slate-500/20 text-[#CBD5E1]'
+                              }`}
+                            >
+                              {pdf ? (
+                                <FileText className="h-4.5 w-4.5" aria-hidden="true" />
+                              ) : txt ? (
+                                <FileCode2 className="h-4.5 w-4.5" aria-hidden="true" />
+                              ) : (
+                                <Paperclip className="h-4.5 w-4.5" aria-hidden="true" />
+                              )}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-[#E6EDF7]">
+                                {att.name}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-[#94A3B8] tabular-nums">
+                                <span className="font-mono uppercase">{mat.category}</span>
+                                <span>·</span>
+                                <span>{formatBytes(att.sizeBytes)}</span>
+                              </div>
+                            </div>
+                          </button>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nexus-border)]/70 px-3 py-1.5 text-[11px]">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            {mat.isReference ? (
+                              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                                <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
+                                {originName
+                                  ? tr(`Ref. de ${originName}`, `Ref from ${originName}`)
+                                  : tr('Da Biblioteca', 'From Library')}
+                              </span>
+                            ) : (
+                              <span className="rounded bg-[var(--nexus-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[#94A3B8]">
+                                {tr('Enviado aqui', 'Uploaded here')}
+                              </span>
+                            )}
+                            {sharedCount > 1 && (
+                              <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 tabular-nums">
+                                {tr(`Em ${sharedCount} astros`, `In ${sharedCount} nodes`)}
+                              </span>
+                            )}
+                            {img && (
+                              <span className="truncate text-[10.5px] text-[#64748B]">
+                                {att.name} · {formatBytes(att.sizeBytes)}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            {canPreview && (
+                              <button
+                                type="button"
+                                onClick={() => openNoteAttachmentInViewer(att.id)}
+                                title={tr('Ler no app', 'View in app')}
+                                className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10.5px] font-medium text-[var(--nexus-accent)] hover:bg-[var(--nexus-elevated)]"
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                {tr('Ler', 'View')}
+                              </button>
+                            )}
+                            {props.onOpenFileInLibrary && (
+                              <button
+                                type="button"
+                                onClick={() => props.onOpenFileInLibrary?.(att.id)}
+                                title={tr('Ver ligações na Biblioteca', 'Inspect links in Library')}
+                                className="rounded p-1 text-[#94A3B8] hover:bg-[var(--nexus-elevated)] hover:text-sky-300"
+                              >
+                                <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                            <a
+                              href={att.dataUrl}
+                              download={att.name}
+                              aria-label={tr(`Baixar ${att.name}`, `Download ${att.name}`)}
+                              title={tr('Baixar arquivo', 'Download file')}
+                              className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                            {mat.isReference && props.onToggleFileNodeLink ? (
+                              <button
+                                type="button"
+                                onClick={() => props.onToggleFileNodeLink?.(att.id, node.id)}
+                                aria-label={tr(`Desvincular ${att.name}`, `Unlink ${att.name}`)}
+                                title={tr('Desvincular (mantém na Biblioteca)', 'Unlink (keeps in Library)')}
+                                className="rounded p-1 text-amber-300/80 hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
+                              >
+                                <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAttachment(att.id)}
+                                aria-label={tr(`Remover anexo ${att.name}`, `Remove attachment ${att.name}`)}
+                                title={tr('Remover anexo', 'Remove attachment')}
+                                className="rounded p-1 text-[#64748B] hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Links externos em cards */}
             <div className="space-y-2.5 border-t border-[var(--nexus-border)] pt-4">
-              <h3 className="text-xs font-semibold text-[#CBD5E1]">
-                {tr('Links e referências', 'Links and references')}
+              <h3 className="text-xs font-semibold text-[#E6EDF7]">
+                {tr('Links externos', 'External links')}
               </h3>
               {(note?.links ?? []).length > 0 && (
                 <ul className="space-y-1.5">
-                  {(note?.links ?? []).map((lnk) => (
-                    <li
-                      key={lnk.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[var(--nexus-surface)] px-3 py-2 text-xs"
-                    >
-                      <a
-                        href={lnk.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex min-w-0 flex-1 items-center gap-1.5 text-sky-300 hover:underline"
+                  {(note?.links ?? []).map((lnk) => {
+                    let host = lnk.url;
+                    try {
+                      host = new URL(lnk.url).hostname.replace(/^www\./, '');
+                    } catch {
+                      // mantém URL bruta
+                    }
+                    return (
+                      <li
+                        key={lnk.id}
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)] px-3 py-2 text-xs transition hover:border-[var(--nexus-border-strong)]"
                       >
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{lnk.title}</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveLink(lnk.id)}
-                        aria-label={tr(`Remover link ${lnk.title}`, `Remove link ${lnk.title}`)}
-                        className="text-[#64748B] hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
+                        <a
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 flex-1 items-center gap-2.5"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/12 text-sky-300">
+                            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-[#E6EDF7] hover:text-sky-300">
+                              {lnk.title}
+                            </div>
+                            <div className="truncate text-[10.5px] text-[#64748B]">{host}</div>
+                          </div>
+                        </a>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <a
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded p-1 text-[#64748B] hover:text-sky-300"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLink(lnk.id)}
+                            aria-label={tr(`Remover link ${lnk.title}`, `Remove link ${lnk.title}`)}
+                            className="rounded p-1 text-[#64748B] hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
-              <form onSubmit={handleAddLink} className="space-y-2">
+              <form onSubmit={handleAddLink} className="space-y-2 rounded-xl border border-[var(--nexus-border)] bg-[var(--nexus-bg)]/50 p-2.5">
                 <input
                   type="text"
                   value={linkTitle}
                   onChange={(e) => setLinkTitle(e.target.value)}
                   placeholder={tr('Título do link', 'Link title')}
-                  className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                  className="w-full rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B] focus:border-[var(--nexus-accent)] focus:outline-none"
                 />
                 <div className="flex gap-2">
                   <input
@@ -1345,7 +1716,7 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     placeholder="https://..."
-                    className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-bg)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B]"
+                    className="min-w-0 flex-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] px-2.5 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B] focus:border-[var(--nexus-accent)] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -1357,148 +1728,17 @@ export function KnowledgePanel(props: KnowledgePanelProps) {
               </form>
             </div>
 
-            {/* Imagens e arquivos locais */}
-            <div className="space-y-3 border-t border-[var(--nexus-border)] pt-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-[#CBD5E1]">
-                  {tr('Imagens e arquivos', 'Images and files')}
-                </h3>
-                <div className="flex gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
-                    <ImagePlus className="h-3.5 w-3.5" />
-                    {tr('Imagem', 'Image')}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleFileAttach(e, 'image')}
-                    />
-                  </label>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--nexus-border-strong)] bg-[var(--nexus-surface)] px-2.5 py-1.5 text-xs text-[#CBD5E1] hover:bg-[var(--nexus-elevated)]">
-                    <Paperclip className="h-3.5 w-3.5" />
-                    {tr('PDF / Arquivo', 'PDF / File')}
-                    <input
-                      type="file"
-                      className="hidden"
-                      onChange={(e) => handleFileAttach(e, 'file')}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {(note?.attachments ?? []).length === 0 ? (
-                <p className="text-xs text-[#64748B]">
-                  {tr(
-                    'Nenhum anexo ainda. PDFs e imagens abrem diretamente no leitor interno do aplicativo e ficam salvos localmente (IndexedDB, até 50 MB por anexo).',
-                    'No attachments yet. PDFs and images open directly inside the app viewer and are stored locally (IndexedDB, up to 50 MB per file).'
-                  )}
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {(note?.attachments ?? []).map((att) => {
-                    const pdf = isPdfAttachment(att);
-                    const img = isImageAttachment(att);
-                    const canPreview = pdf || img;
-
-                    return (
-                      <div
-                        key={att.id}
-                        className="overflow-hidden rounded-lg border border-[var(--nexus-border)] bg-[var(--nexus-bg)]"
-                      >
-                        {img && (
-                          <button
-                            type="button"
-                            onClick={() => openNoteAttachmentInViewer(att.id)}
-                            aria-label={tr(
-                              `Abrir imagem ${att.name} no leitor`,
-                              `Open image ${att.name} in viewer`
-                            )}
-                            title={tr('Clique para ampliar no leitor', 'Click to open in viewer')}
-                            className="group relative block w-full overflow-hidden bg-[#05070B]"
-                          >
-                            <img
-                              src={att.dataUrl}
-                              alt={att.name}
-                              className="max-h-48 w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]"
-                            />
-                            <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[10.5px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
-                              <Eye className="h-3 w-3" aria-hidden="true" />
-                              {tr('Abrir', 'Open')}
-                            </span>
-                          </button>
-                        )}
-
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                          {canPreview ? (
-                            <button
-                              type="button"
-                              onClick={() => openNoteAttachmentInViewer(att.id)}
-                              className="flex min-w-0 flex-1 items-center gap-2 text-left text-[#CBD5E1] transition-colors hover:text-[var(--nexus-accent)]"
-                              title={
-                                pdf
-                                  ? tr('Abrir PDF no leitor interno', 'Open PDF in built-in viewer')
-                                  : tr('Abrir imagem no leitor interno', 'Open image in built-in viewer')
-                              }
-                            >
-                              {pdf ? (
-                                <FileText className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
-                              ) : (
-                                <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                              )}
-                              <span className="truncate font-medium">{att.name}</span>
-                            </button>
-                          ) : (
-                            <div className="flex min-w-0 flex-1 items-center gap-2 text-[#CBD5E1]">
-                              <FileText className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
-                              <a
-                                href={att.dataUrl}
-                                download={att.name}
-                                className="truncate hover:text-sky-300"
-                              >
-                                {att.name}
-                              </a>
-                            </div>
-                          )}
-
-                          <div className="flex shrink-0 items-center gap-1">
-                            {canPreview && (
-                              <button
-                                type="button"
-                                onClick={() => openNoteAttachmentInViewer(att.id)}
-                                aria-label={tr(`Ler ${att.name} no app`, `View ${att.name} in app`)}
-                                title={tr('Ler no app', 'View in app')}
-                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--nexus-accent)] transition-colors hover:bg-[var(--nexus-elevated)]"
-                              >
-                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                                {tr('Ler', 'View')}
-                              </button>
-                            )}
-                            <a
-                              href={att.dataUrl}
-                              download={att.name}
-                              aria-label={tr(`Baixar ${att.name}`, `Download ${att.name}`)}
-                              title={tr('Baixar arquivo', 'Download file')}
-                              className="rounded p-1 text-[#64748B] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-[#E6EDF7]"
-                            >
-                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAttachment(att.id)}
-                              aria-label={tr(`Remover anexo ${att.name}`, `Remove attachment ${att.name}`)}
-                              title={tr('Remover anexo', 'Remove attachment')}
-                              className="rounded p-1 text-[#64748B] transition-colors hover:bg-[var(--nexus-elevated)] hover:text-rose-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            {showLibraryPicker && props.libraryItems && props.onToggleFileNodeLink && (
+              <LibraryReferencePickerModal
+                currentNodeId={node.id}
+                currentNodeName={node.name}
+                items={props.libraryItems}
+                allNodes={allNodes}
+                onToggleLink={props.onToggleFileNodeLink}
+                onOpenLibrary={() => props.onOpenFileInLibrary?.(undefined, node.id)}
+                onClose={() => setShowLibraryPicker(false)}
+              />
+            )}
           </div>
         )}
 

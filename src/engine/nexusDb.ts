@@ -13,7 +13,9 @@ import {
   blobToDataUrl,
   dataUrlToBlob,
   extractQuestionIdFromOwner,
+  isLibraryAttachmentOwner,
   isQuestionAttachmentOwner,
+  makeLibraryAttachmentOwner,
   makeQuestionAttachmentOwner,
   stripNoteAttachmentPayloads,
   stripQuestionImagePayloads,
@@ -190,9 +192,10 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
     return null;
   }
 
-  // Separa anexos de notas (nodeId) e imagens de perguntas (q:<questionId>) usando Blob URLs
+  // Separa anexos de notas (nodeId), imagens de perguntas (q:<questionId>) e arquivos da biblioteca (lib:<id>)
   const attachmentsByNode = new Map<string, NoteAttachment[]>();
   const imagesByQuestion = new Map<string, NoteAttachment[]>();
+  const libraryFiles: NoteAttachment[] = [];
   for (const rec of attachmentRecords) {
     const objectUrl = registerAttachmentObjectUrl(rec.id, rec.blob);
     const hydrated: NoteAttachment = {
@@ -209,6 +212,8 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
       const qList = imagesByQuestion.get(qId) ?? [];
       qList.push(hydrated);
       imagesByQuestion.set(qId, qList);
+    } else if (isLibraryAttachmentOwner(rec.nodeId)) {
+      libraryFiles.push(hydrated);
     } else {
       const list = attachmentsByNode.get(rec.nodeId) ?? [];
       list.push(hydrated);
@@ -261,6 +266,7 @@ export async function loadUniverseFromDb(): Promise<UniverseData | null> {
     questions: hydratedQuestions,
     reviewHistory,
     learningStates,
+    libraryFiles,
   };
 }
 
@@ -336,6 +342,21 @@ export async function replaceUniverseInDb(data: UniverseData): Promise<void> {
           blob,
         } satisfies AttachmentRecord);
       }
+    }
+  }
+  for (const libFile of data.libraryFiles ?? []) {
+    if (libFile.dataUrl && libFile.dataUrl.startsWith('data:')) {
+      const blob = dataUrlToBlob(libFile.dataUrl, libFile.mimeType);
+      tx.objectStore(STORES.attachments).put({
+        id: libFile.id,
+        nodeId: makeLibraryAttachmentOwner(libFile.id),
+        name: libFile.name,
+        mimeType: libFile.mimeType,
+        sizeBytes: libFile.sizeBytes || blob.size,
+        kind: libFile.kind,
+        addedAt: libFile.addedAt,
+        blob,
+      } satisfies AttachmentRecord);
     }
   }
   for (const h of data.reviewHistory) tx.objectStore(STORES.reviewHistory).put(h);
@@ -498,6 +519,25 @@ export async function dbDeleteAttachment(attachmentId: string): Promise<void> {
   revokeAttachmentUrl(attachmentId);
 }
 
+/**
+ * Move o dono de um anexo já salvo no IndexedDB para a Biblioteca (lib:<id>)
+ * sem duplicar o Blob em disco.
+ */
+export async function dbPromoteAttachmentToLibrary(attachmentId: string): Promise<void> {
+  const db = await openNexusDb();
+  const tx = db.transaction([STORES.attachments, STORES.meta], 'readwrite');
+  const store = tx.objectStore(STORES.attachments);
+  const existing = await requestToPromise<AttachmentRecord | undefined>(store.get(attachmentId));
+  if (existing) {
+    store.put({
+      ...existing,
+      nodeId: makeLibraryAttachmentOwner(attachmentId),
+    } satisfies AttachmentRecord);
+  }
+  await stampLastSaved(tx);
+  await txDone(tx);
+}
+
 export async function dbPutQuestion(question: Question): Promise<void> {
   const db = await openNexusDb();
   const tx = db.transaction([STORES.questions, STORES.meta], 'readwrite');
@@ -567,6 +607,7 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
   const records = await requestToPromise<AttachmentRecord[]>(tx.objectStore(STORES.attachments).getAll());
   const byNode = new Map<string, NoteAttachment[]>();
   const byQuestion = new Map<string, NoteAttachment[]>();
+  const libraryFiles: NoteAttachment[] = [];
 
   for (const rec of records) {
     const dataUrl = await blobToDataUrl(rec.blob);
@@ -584,6 +625,8 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
       const qList = byQuestion.get(qId) ?? [];
       qList.push(attachment);
       byQuestion.set(qId, qList);
+    } else if (isLibraryAttachmentOwner(rec.nodeId)) {
+      libraryFiles.push(attachment);
     } else {
       const list = byNode.get(rec.nodeId) ?? [];
       list.push(attachment);
@@ -610,6 +653,7 @@ export async function buildPortableExport(current: UniverseData): Promise<Univer
     version: 2,
     notes,
     questions,
+    libraryFiles,
   };
 }
 
@@ -778,4 +822,72 @@ export async function dbClearBackgroundImage(): Promise<void> {
   await txDone(tx);
   revokeBgObjectUrl();
 }
+
+export interface PortableAppearanceExport {
+  settings: AppearanceSettings;
+  bgImageDataUrl: string | null;
+  bgImageMimeType: string | null;
+}
+
+/**
+ * Empacota todas as preferências visuais (tema, skins, pacotes de imagens customizadas, fonte,
+ * plano semanal, idioma e imagem de fundo armazenada como Blob) para backup/sincronização completa.
+ */
+export async function buildPortableAppearance(
+  current: AppearanceSettings
+): Promise<PortableAppearanceExport> {
+  let bgImageDataUrl: string | null = null;
+  let bgImageMimeType: string | null = null;
+
+  if (isIndexedDbAvailable()) {
+    try {
+      const db = await openNexusDb();
+      const tx = db.transaction([STORES.meta], 'readonly');
+      const bgRec = await requestToPromise<{ key: string; blob?: Blob; name?: string } | undefined>(
+        tx.objectStore(STORES.meta).get(BG_BLOB_META_KEY)
+      );
+      if (bgRec?.blob instanceof Blob) {
+        bgImageDataUrl = await blobToDataUrl(bgRec.blob);
+        bgImageMimeType = bgRec.blob.type || 'image/png';
+      }
+    } catch {
+      // Continua mesmo sem blob de fundo
+    }
+  }
+
+  return {
+    settings: {
+      ...current,
+      bgImageUrl: null,
+    },
+    bgImageDataUrl,
+    bgImageMimeType,
+  };
+}
+
+/**
+ * Restaura as configurações visuais e a imagem de fundo (Blob) a partir de um backup portável.
+ */
+export async function applyPortableAppearance(
+  payload: PortableAppearanceExport
+): Promise<AppearanceSettings> {
+  const sanitized = sanitizeAppearanceSettings(payload.settings);
+  if (payload.bgImageDataUrl && payload.bgImageDataUrl.startsWith('data:')) {
+    const blob = dataUrlToBlob(
+      payload.bgImageDataUrl,
+      payload.bgImageMimeType ?? 'image/png'
+    );
+    const name = sanitized.bgImageName ?? 'imagem-de-fundo';
+    const objUrl = await dbSaveBackgroundImage(blob, name);
+    sanitized.bgImageUrl = objUrl;
+    sanitized.bgImageName = name;
+  } else {
+    await dbClearBackgroundImage();
+    sanitized.bgImageUrl = null;
+    sanitized.bgImageName = null;
+  }
+  await dbSaveAppearanceSettings(sanitized);
+  return sanitized;
+}
+
 

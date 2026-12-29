@@ -105,6 +105,9 @@ test('sanitizeAppearanceSettings valida skins por tipo de astro e fonte das porc
       planet: 'ringed_gas',
       moon: 'volcanic',
       star: 'diamond',
+      white_dwarf: 'crystallized',
+      neutron_star: 'kilonova',
+      black_hole: 'quasar',
     },
     scoreFont: 'orbitron',
   });
@@ -114,6 +117,9 @@ test('sanitizeAppearanceSettings valida skins por tipo de astro e fonte das porc
     planet: 'ringed_gas',
     moon: 'volcanic',
     star: 'diamond',
+    white_dwarf: 'crystallized',
+    neutron_star: 'kilonova',
+    black_hole: 'quasar',
   });
   assert.equal(valid.scoreFont, 'orbitron');
 });

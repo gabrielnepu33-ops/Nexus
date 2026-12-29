@@ -105,6 +105,22 @@ export function extractQuestionIdFromOwner(ownerId: string): string {
     : ownerId;
 }
 
+export const LIBRARY_OWNER_PREFIX = 'lib:';
+
+export function makeLibraryAttachmentOwner(fileId: string): string {
+  return `${LIBRARY_OWNER_PREFIX}${fileId}`;
+}
+
+export function isLibraryAttachmentOwner(ownerId: string): boolean {
+  return ownerId.startsWith(LIBRARY_OWNER_PREFIX);
+}
+
+export function extractLibraryIdFromOwner(ownerId: string): string {
+  return isLibraryAttachmentOwner(ownerId)
+    ? ownerId.slice(LIBRARY_OWNER_PREFIX.length)
+    : ownerId;
+}
+
 /**
  * Remove o campo dataUrl das imagens de uma pergunta antes de gravar na store questions.
  */
@@ -194,13 +210,14 @@ export function countUniverseRecords(data: UniverseData): {
   learningStates: number;
 } {
   const noteValues = Object.values(data.notes);
-  const attachments = noteValues.reduce((sum, n) => sum + (n.attachments?.length ?? 0), 0);
+  const noteAttachments = noteValues.reduce((sum, n) => sum + (n.attachments?.length ?? 0), 0);
+  const libAttachments = data.libraryFiles?.length ?? 0;
   return {
     galaxies: data.galaxies.length,
     nodes: data.nodes.length,
     connections: data.connections.length,
     notes: noteValues.length,
-    attachments,
+    attachments: noteAttachments + libAttachments,
     questions: data.questions.length,
     reviewHistory: data.reviewHistory.length,
     learningStates: Object.keys(data.learningStates).length,

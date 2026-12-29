@@ -34,8 +34,15 @@ export function isImageAttachment(att: Pick<NoteAttachment, 'name' | 'mimeType' 
   return /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(att.name);
 }
 
+export function isTextAttachment(att: Pick<NoteAttachment, 'name' | 'mimeType'>): boolean {
+  const mime = (att.mimeType ?? '').toLowerCase();
+  if (mime.startsWith('text/')) return true;
+  if (mime === 'application/json' || mime === 'application/xml') return true;
+  return /\.(txt|md|markdown|csv|tsv|json|log|yaml|yml|xml|ini|rst)$/i.test(att.name);
+}
+
 export function isPreviewableAttachment(att: NoteAttachment): boolean {
-  return isPdfAttachment(att) || isImageAttachment(att);
+  return isPdfAttachment(att) || isImageAttachment(att) || isTextAttachment(att);
 }
 
 interface AttachmentViewerModalProps {
@@ -64,6 +71,9 @@ export function AttachmentViewerModal({
   const [loadingPdf, setLoadingPdf] = useState<boolean>(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [renderingPage, setRenderingPage] = useState<boolean>(false);
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [loadingText, setLoadingText] = useState<boolean>(false);
+  const [textError, setTextError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportAreaRef = useRef<HTMLDivElement | null>(null);
@@ -71,6 +81,7 @@ export function AttachmentViewerModal({
 
   const current = items[activeIndex];
   const isPdf = current ? isPdfAttachment(current) : false;
+  const isText = current && !isPdf && !isImageAttachment(current) ? isTextAttachment(current) : false;
 
   // Reseta zoom/rotação/página ao trocar de anexo
   useEffect(() => {
@@ -86,6 +97,40 @@ export function AttachmentViewerModal({
   useEffect(() => {
     setPageInput(String(pageNumber));
   }, [pageNumber]);
+
+  // Carrega conteúdo de arquivos de texto (.txt, .md, .csv, .json)
+  useEffect(() => {
+    if (!current || !isText) {
+      setTextContent(null);
+      setLoadingText(false);
+      setTextError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingText(true);
+    setTextError(null);
+    (async () => {
+      try {
+        const res = await fetch(current.dataUrl);
+        if (!res.ok) throw new Error(tr('Não foi possível ler este arquivo.', 'Could not read this file.'));
+        const content = await res.text();
+        if (!cancelled) setTextContent(content);
+      } catch (err) {
+        if (!cancelled) {
+          setTextError(
+            err instanceof Error && err.message
+              ? err.message
+              : tr('Erro ao abrir o texto.', 'Failed to open text file.')
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingText(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.id, current?.dataUrl, isText]);
 
   // Carrega o documento PDF em memória a partir da URL local (blob: ou data:)
   useEffect(() => {
@@ -339,7 +384,7 @@ export function AttachmentViewerModal({
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-[#E6EDF7]">{current.name}</h2>
             <p className="text-[11px] text-[#94A3B8] tabular-nums">
-              {isPdf ? 'PDF' : tr('Imagem', 'Image')}
+              {isPdf ? 'PDF' : isText ? tr('Texto', 'Text') : tr('Imagem', 'Image')}
               {current.sizeBytes > 0 ? ` · ${formatBytes(current.sizeBytes)}` : ''}
               {isPdf && numPages > 0
                 ? ` · ${numPages} ${
@@ -494,6 +539,27 @@ export function AttachmentViewerModal({
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 </div>
               )}
+            </div>
+          )
+        ) : isText ? (
+          loadingText ? (
+            <div className="flex flex-col items-center gap-3 text-sm text-[#94A3B8]">
+              <Loader2 className="h-6 w-6 animate-spin text-[var(--nexus-accent)]" />
+              <span>{tr('Abrindo texto...', 'Opening text...')}</span>
+            </div>
+          ) : textError ? (
+            <div className="animate-modal-in max-w-md rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] p-6 text-center">
+              <FileText className="mx-auto mb-3 h-7 w-7 text-amber-300" />
+              <p className="text-sm font-semibold text-[#E6EDF7]">{textError}</p>
+            </div>
+          ) : (
+            <div className="animate-modal-in my-auto w-full max-w-4xl rounded-xl border border-[var(--nexus-border-strong)] bg-[var(--nexus-panel)] shadow-2xl">
+              <pre
+                className="max-h-[calc(100vh-140px)] overflow-auto whitespace-pre-wrap break-words p-6 font-mono text-[#E6EDF7] leading-relaxed"
+                style={{ fontSize: `${Math.round(13 * (fitMode ? 1 : zoom))}px` }}
+              >
+                {textContent || tr('(Arquivo vazio)', '(Empty file)')}
+              </pre>
             </div>
           )
         ) : (

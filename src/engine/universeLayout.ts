@@ -5,12 +5,18 @@ export function getNodeRadius(nodeType: NodeType): number {
   switch (nodeType) {
     case 'system':
       return 34;
+    case 'black_hole':
+      return 36;
     case 'planet':
       return 24;
-    case 'moon':
-      return 16;
+    case 'neutron_star':
+      return 22;
     case 'star':
       return 20;
+    case 'white_dwarf':
+      return 18;
+    case 'moon':
+      return 16;
   }
 }
 
